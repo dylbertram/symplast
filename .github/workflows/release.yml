@@ -120,17 +120,21 @@ jobs:
           : "${MACOS_CERTIFICATE_PWD:?Missing certificate password}"
           : "${KEYCHAIN_PWD:?Missing temporary keychain password}"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$KEYCHAIN_PWD" "$KEYCHAIN_PATH"
+          (umask 077; printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12")
+          # `security -i` reads commands from stdin and printf is a shell builtin,
+          # so no password appears in a process argument list.
+          quote() { local v="${1//\\/\\\\}"; printf '"%s"' "${v//\"/\\\"}"; }
+          printf 'create-keychain -p %s "%s"\n' "$(quote "$KEYCHAIN_PWD")" "$KEYCHAIN_PATH" | security -i
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PWD" "$KEYCHAIN_PATH"
-          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PWD" -A -t cert -f pkcs12 \
-            -T /usr/bin/codesign -T /usr/bin/security -k "$KEYCHAIN_PATH"
+          printf 'unlock-keychain -p %s "%s"\n' "$(quote "$KEYCHAIN_PWD")" "$KEYCHAIN_PATH" | security -i
+          printf 'import "%s" -P %s -A -t cert -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security -k "%s"\n' \
+            "$RUNNER_TEMP/cert.p12" "$(quote "$MACOS_CERTIFICATE_PWD")" "$KEYCHAIN_PATH" | security -i
           rm -f "$RUNNER_TEMP/cert.p12"
           # -A/-T on import and "codesign:" in the partition list are required so
           # codesign can use the private key without an authorization prompt. A
           # headless runner cannot answer that prompt and codesign hangs forever.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PWD" "$KEYCHAIN_PATH"
+          printf 'set-key-partition-list -S apple-tool:,apple:,codesign: -s -k %s "%s"\n' \
+            "$(quote "$KEYCHAIN_PWD")" "$KEYCHAIN_PATH" | security -i
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
       - name: Verify headless code signing (fail fast before the long build)
@@ -163,18 +167,29 @@ jobs:
       - name: Build non-SSPL universal Mutagen and all agents from pinned source
         run: bash scripts/fetch-mutagen.sh
 
-      - name: Unlock the signing keychain for packaging
+      - name: Unlock the signing keychain and store the notarization profile
         if: env.RELEASE_SIGNING == 'notarized'
         env:
           KEYCHAIN_PWD: ${{ secrets.KEYCHAIN_PWD }}
-        run: security unlock-keychain -p "$KEYCHAIN_PWD" "$RUNNER_TEMP/app-signing.keychain-db"
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          quote() { local v="${1//\\/\\\\}"; printf '"%s"' "${v//\"/\\\"}"; }
+          printf 'unlock-keychain -p %s "%s"\n' "$(quote "$KEYCHAIN_PWD")" "$KEYCHAIN_PATH" | security -i
+          # Without --password, notarytool prompts; a runner has no terminal, so it
+          # reads the password from stdin. The alarm ends a prompt that never returns.
+          printf '%s\n' "$APPLE_APP_PASSWORD" | perl -e 'alarm 180; exec @ARGV' \
+            xcrun notarytool store-credentials symplast-notary --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" --keychain "$KEYCHAIN_PATH"
 
       - name: Sign the Mutagen agents, package universal apps and write checksums
         env:
           CODESIGN_IDENTITY: ${{ inputs.signing == 'ad-hoc' && '-' || secrets.MACOS_CODESIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          NOTARY_PROFILE: symplast-notary
+          NOTARY_KEYCHAIN: ${{ runner.temp }}/app-signing.keychain-db
         run: bash scripts/package-release.sh
 
       - name: Verify disk images

@@ -1,8 +1,8 @@
 # Installing Symplast
 
 Symplast runs on **macOS 14 Sonoma or newer**, on Apple Silicon and Intel Macs.
-Public releases are available from [GitHub Releases](https://github.com/dylbertram/symplast/releases).
-Until the first public release is published, build from source using the [build guide](building.md).
+Download it from [GitHub Releases](https://github.com/dylbertram/symplast/releases),
+or build it from source with the [build guide](building.md).
 
 ## Disk image
 
@@ -66,15 +66,12 @@ or for Apple's notarization checks.
 
 ## Homebrew
 
-Once the public tap is activated:
-
 ```sh
 brew install --cask dylbertram/symplast/symplast
 ```
 
 The cask installs the self-contained app. Upgrade with `brew upgrade --cask symplast`.
 The tap is separate from Homebrew's official `homebrew/cask` collection.
-Before the tap is published, this command is not available.
 
 ## Uninstall
 

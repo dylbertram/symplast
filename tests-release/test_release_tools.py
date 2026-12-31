@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tarfile
 import tempfile
@@ -172,13 +173,37 @@ class ReleaseToolsTests(unittest.TestCase):
 
         lock, build = index("security lock-keychain"), index("scripts/fetch-mutagen.sh")
         unlock, package = index("Unlock the signing keychain"), index("scripts/package-release.sh")
-        self.assertLess(index("security create-keychain"), lock)
+        self.assertLess(index("create-keychain"), lock)
         self.assertLess(lock, build)
         self.assertLess(build, unlock)
         self.assertEqual(unlock + 1, package)
         for step in steps[lock:unlock]:
             self.assertNotIn("secrets.", step)
             self.assertNotIn("CODESIGN_IDENTITY", step)
+
+    def test_secrets_are_never_process_arguments(self):
+        # printf is a shell builtin; any other command exposes its arguments.
+        secret = re.compile(r"\$\{?(MACOS_CERTIFICATE|MACOS_CERTIFICATE_PWD|KEYCHAIN_PWD|APPLE_APP_PASSWORD)\b(?!:\?)")
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        script = (ROOT / "scripts/package-release.sh").read_text()
+        uses = 0
+        for line in (workflow + script).replace("\\\n", " ").splitlines():
+            self.assertNotRegex(line.split("#")[0], r"\s--password\b")
+            if secret.search(line):
+                uses += 1
+                command, _, rest = line.strip().removeprefix("(umask 077; ").partition(" | ")
+                self.assertTrue(command.startswith("printf "), line)
+                self.assertNotRegex(rest, secret)
+        self.assertGreaterEqual(uses, 7)
+
+        # security -i has its own parser, so awkward passwords must survive quoting.
+        quotes = re.findall(r"^ *(quote\(\) .*)$", workflow, flags=re.MULTILINE)
+        self.assertEqual(len(quotes), 2)
+        password = "a\"b\\c $d`e'f &%s"
+        for quote in quotes:
+            result = subprocess.run(["bash", "-c", f'{quote}\nquote "$VALUE"'], check=True,
+                                    env={"PATH": "/usr/bin:/bin", "VALUE": password}, capture_output=True, text=True)
+            self.assertEqual(shlex.split(result.stdout), [password])
 
     def release(self):
         base = f"{site.REPOSITORY}/releases/download/v1.2.3"

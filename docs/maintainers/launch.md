@@ -2,10 +2,10 @@
 
 ## Decide first
 
-1. **Public distribution:** a private GitHub repository's releases cannot be
-   downloaded anonymously. Decide whether to make the repository public, and
-   audit the entire Git history for credentials/private content first. Changing
-   visibility is a separate, explicit approval.
+1. **Public distribution:** the repository is public and v0.2.0 is published.
+   Everything pushed is visible at once, so check new commits for credentials and
+   private content first. Making the repository private would break the anonymous
+   downloads, the cask, and the website build.
 2. **Gatekeeper:** paid Apple membership is required. Configure Developer ID
    signing/notarization before public release. Ad-hoc drafts are testing-only;
    Homebrew is not a bypass.
@@ -20,9 +20,9 @@
 - Review staged renames and uncommitted app changes before committing.
 - Run `swift test` and `python3 -m unittest discover -s tests-release -v`.
 - Install the exact Go version in `scripts/mutagen-source.json`, then run
-  `bash scripts/fetch-mutagen.sh` and `VERSION=0.2.0 bash scripts/package-release.sh`.
-  For notarized releases set `CODESIGN_IDENTITY` for the packaging command; it
-  signs the archived macOS agents too.
+  `bash scripts/fetch-mutagen.sh` and `VERSION=X.Y.Z bash scripts/package-release.sh`.
+  For notarized releases set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` for
+  the packaging command; it signs the archived macOS agents too.
 - Mount each DMG read-only, inspect the app and Applications shortcut, and test on
   both Intel and Apple Silicon Macs running macOS 14+. A local `open` is not a
   Gatekeeper test.
@@ -34,7 +34,7 @@
 
 1. Configure [GitHub](README.md#repository-configuration). Enable Actions and
    create the environments.
-2. Push the reviewed `main` branch. Create and push `v0.2.0` **on the `main`
+2. Push the reviewed `main` branch. Create and push `vX.Y.Z` **on the `main`
    commit that carries the release** — tags on other branches are refused even
    when the content matches (see [Releasing](README.md#releasing)). The workflow
    builds a draft.
@@ -46,7 +46,6 @@
 5. Configure the [website](website.md); deploy and attach the domain.
 6. Verify HTTPS, rendering, the DMG download, checksums, the Homebrew install, and
    first-launch guidance as an unauthenticated user.
-7. Update the README's release/tap status language when complete.
 
 If the website goes live before a release is published, its build fails with
 "requires published release data" instead of showing a placeholder: the site

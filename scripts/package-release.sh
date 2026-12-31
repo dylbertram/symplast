@@ -6,9 +6,11 @@
 #
 # Signing/notarization is opt-in via environment:
 #   CODESIGN_IDENTITY="Developer ID Application: Name (TEAMID)"
-#   APPLE_ID=you@example.com  APPLE_TEAM_ID=TEAMID  APPLE_APP_PASSWORD=app-specific-pw
+#   NOTARY_PROFILE=name   profile saved with `xcrun notarytool store-credentials`
+#   NOTARY_KEYCHAIN=path  keychain that holds it (default: the login keychain)
+# The app-specific password stays in the keychain, never in a process argument.
 # Without CODESIGN_IDENTITY local testing builds are ad-hoc signed. A real
-# identity requires complete notarization credentials; it never falls back.
+# identity requires a notarization profile; it never falls back.
 #
 # The bundled variant needs a mutagen binary and agent bundle; fetch them first
 # with scripts/fetch-mutagen.sh. Release packaging only accepts that verified build.
@@ -35,9 +37,13 @@ NOTARIZED=0
 
 if [[ -n "${CODESIGN_IDENTITY:-}" && "$CODESIGN_IDENTITY" != "-" ]]; then
     echo "    signing identity: $CODESIGN_IDENTITY"
-    : "${APPLE_ID:?Notarized releases require APPLE_ID}"
-    : "${APPLE_TEAM_ID:?Notarized releases require APPLE_TEAM_ID}"
-    : "${APPLE_APP_PASSWORD:?Notarized releases require APPLE_APP_PASSWORD}"
+    # Not ${VAR:?}: with the EXIT trap above, macOS bash 3.2 would exit 0.
+    [[ -n "${NOTARY_PROFILE:-}" ]] || {
+        echo "error: notarized releases require NOTARY_PROFILE, see docs/maintainers/signing.md" >&2
+        exit 1
+    }
+    NOTARY_ARGS=(--keychain-profile "$NOTARY_PROFILE")
+    if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then NOTARY_ARGS+=(--keychain "$NOTARY_KEYCHAIN"); fi
     NOTARIZED=1
 else
     echo "    signing identity: ad-hoc (set CODESIGN_IDENTITY for distribution)"
@@ -89,9 +95,7 @@ notarize() {
         return 0
     fi
     echo "    notarizing $(basename "$file")"
-    xcrun notarytool submit "$file" \
-        --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-        --password "$APPLE_APP_PASSWORD" --wait
+    xcrun notarytool submit "$file" "${NOTARY_ARGS[@]}" --wait
     xcrun stapler staple "$file"
     xcrun stapler validate "$file"
 }
@@ -102,8 +106,7 @@ if [[ "$NOTARIZED" == "1" ]]; then
     for app in "$STAGE/Symplast.app" "$STAGE/Symplast-bundled.app"; do
         zip="$WORK/$(basename "$app").zip"
         ditto -c -k --keepParent "$app" "$zip"
-        xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-            --password "$APPLE_APP_PASSWORD" --wait
+        xcrun notarytool submit "$zip" "${NOTARY_ARGS[@]}" --wait
         xcrun stapler staple "$app"
         xcrun stapler validate "$app"
         spctl --assess --type execute "$app"
