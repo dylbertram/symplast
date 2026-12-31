@@ -34,9 +34,7 @@
 @utility wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; @media (width >= 48rem) { width: min(1120px, calc(100% - 80px)); } }
 @utility eyebrow { @apply mb-[22px] text-[11px] font-semibold tracking-[1.7px] uppercase; }
 @utility section { @apply border-t border-line py-[42px] md:py-16; }
-@utility feature-grid { @apply mt-9 grid min-w-0 grid-cols-1 gap-6 md:mt-[46px] md:grid-cols-6 md:gap-y-10 lg:gap-x-10 lg:gap-y-12; }
-/* Five items: two wide, then three, so no row ends in a gap. */
-@utility feature { @apply md:col-span-2 md:first:col-span-3 md:nth-2:col-span-3; }
+@utility feature-grid { @apply mt-9 grid min-w-0 grid-cols-1 gap-6 md:mt-[46px] md:grid-cols-3 lg:gap-10; }
 @utility feature-copy { @apply mt-3 text-sm leading-[1.8] text-muted; }
 @utility text-link { @apply text-[13px] font-medium no-underline hover:underline; }
 @utility secondary-download { @apply mt-3 inline-flex max-w-full items-center gap-2 text-xs; }
