@@ -9,9 +9,9 @@
   async function copy() {
     try {
       await navigator.clipboard.writeText(command);
-      status = 'Copied!';
+      status = 'Command copied.';
     } catch {
-      status = 'Could not copy. Select the command and copy it manually.';
+      status = 'Couldn’t copy the command. Select it and copy it manually.';
     }
   }
 </script>
