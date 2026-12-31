@@ -187,9 +187,10 @@ bash scripts/package-release.sh         # both variants → dist/*.dmg
 
 ### Signing
 
-For a Developer ID build, set `CODESIGN_IDENTITY` **before** running
-`fetch-mutagen.sh`: it forwards `--macos-codesign-identity` to the upstream builder,
-which signs the macOS remote agents **before** archiving them. `build-app.sh`
+`fetch-mutagen.sh` never signs: it drops `CODESIGN_IDENTITY` and the notarization
+variables so third-party build code cannot see them. For a Developer ID build,
+`package-release.sh` checks the agent archive, signs the macOS agents inside it
+with `scripts/sign-mutagen-agents.py`, and checks it again. `build-app.sh`
 then signs the embedded universal `mutagen` binary first, then the app. Ad-hoc
 (`-`) is the default and is fine locally. For distribution, set
 `CODESIGN_IDENTITY` to a Developer ID; the script then adds the hardened runtime

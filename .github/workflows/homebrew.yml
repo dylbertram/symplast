@@ -27,7 +27,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
       TAP_REPOSITORY: ${{ vars.HOMEBREW_TAP }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Validate published release and download exact artifacts
@@ -54,7 +54,7 @@ jobs:
           cmp dist/symplast.rb dist/verified.rb
           ruby -c dist/symplast.rb
       - name: Check out the public tap
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: ${{ vars.HOMEBREW_TAP }}
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
