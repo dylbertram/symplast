@@ -10,7 +10,8 @@ import SwiftUI
 final class ViewRenderTests: XCTestCase {
     @MainActor
     func testSettingsViewRenders() throws {
-        let suite = "Symplast.RenderTests.\(UUID().uuidString)"
+        let suite = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Symplast.RenderTests.\(UUID().uuidString)").path
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = AppStore(defaults: defaults)
@@ -21,7 +22,8 @@ final class ViewRenderTests: XCTestCase {
 
     @MainActor
     func testSyncPreviewViewRenders() throws {
-        let suite = "Symplast.RenderTests.\(UUID().uuidString)"
+        let suite = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Symplast.RenderTests.\(UUID().uuidString)").path
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = AppStore(defaults: defaults)
