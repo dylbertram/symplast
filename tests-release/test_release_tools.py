@@ -234,6 +234,25 @@ class ReleaseToolsTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     site.prepare(None)
 
+    def test_ci_fixture_prepares_the_site_without_the_release_api(self):
+        fixture = "tests-release/fixtures/release.json"
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn(f"scripts/build-site.py --release-metadata {fixture}\n", workflow)
+        release = json.loads((ROOT / fixture).read_text())
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for source, _ in site.ASSETS:
+                path = root / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            with patch.object(site, "ROOT", root), \
+                    patch.object(site.urllib.request, "urlopen", side_effect=OSError("unreachable")) as api:
+                site.prepare(release)
+            api.assert_not_called()
+            data = json.loads((root / "site/src/lib/generated/release.json").read_text())
+        self.assertTrue(data["available"])
+        self.assertEqual(data["version"], "0.0.0")
+
     def test_site_keeps_the_last_release_when_none_can_be_fetched(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
