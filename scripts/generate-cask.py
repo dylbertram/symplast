@@ -27,7 +27,7 @@ def render(version, digest, notarized=False):
   desc "Native menu-bar companion for Mutagen folder synchronization"
   homepage "https://symplast.app/"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Symplast.app"
 

@@ -403,6 +403,8 @@ class ReleaseToolsTests(unittest.TestCase):
             text = output.read_text()
             self.assertIn(hashlib.sha256(dmg.read_bytes()).hexdigest(), text)
             self.assertIn('version "1.2.3"', text)
+            # A bare symbol means "this release or newer"; Homebrew deprecated ">= :sonoma".
+            self.assertIn("\n  depends_on macos: :sonoma\n", text)
             self.assertIn("not notarized", text)
             self.assertNotIn("xattr", text)
             self.assertNotIn("no-quarantine", text)
