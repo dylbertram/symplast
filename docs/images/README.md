@@ -6,8 +6,15 @@ No live Mutagen sessions are created or changed.
 From the repository root, regenerate the source images:
 
 ```sh
-bash scripts/preview-ui.sh .report/readme --public --native
+touch /tmp/example-ssh-agent.sock
+HOME="$(mktemp -d)" SSH_AUTH_SOCK=/tmp/example-ssh-agent.sock \
+    bash scripts/preview-ui.sh .report/readme --public --native
+rm /tmp/example-ssh-agent.sock
 ```
+
+The Settings view shows the SSH agent path it finds. The empty home and
+placeholder socket keep your username and real agent path out of the images.
+Look at both Settings images before committing them.
 
 The native popover capture requires macOS screen-recording permission and briefly
 shows a preview window. The README uses offscreen captures, so `--native` is only
