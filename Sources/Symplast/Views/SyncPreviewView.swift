@@ -117,8 +117,8 @@ struct SyncPreviewView: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
             Text("Estimate from names, sizes and modification times.")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary.opacity(0.85))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
         }
     }
 

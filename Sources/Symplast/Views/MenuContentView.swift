@@ -222,6 +222,7 @@ struct StoppedRowView: View {
                 Text(definition.name)
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
+                    .truncationMode(.middle)
                     .help(definition.name)
                 Text(definition.summary)
                     .font(.system(size: 11))
@@ -236,9 +237,8 @@ struct StoppedRowView: View {
                     .accessibilityLabel("Starting \(definition.name)")
             } else {
                 Button("Start") { store.start(definition) }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .accessibilityLabel("Start \(definition.name)")
             }
             Menu {

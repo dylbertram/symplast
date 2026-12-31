@@ -22,7 +22,7 @@ struct NewSessionView: View {
                     if isEditing && store.sessions.contains(where: { $0.name == store.editingOriginalName }) {
                         Label("Saving recreates this session. Your files stay in place.", systemImage: "info.circle")
                             .font(.system(size: 10))
-                            .foregroundStyle(Color.secondary.opacity(0.85))
+                            .foregroundStyle(Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                     }
@@ -88,7 +88,7 @@ struct NewSessionView: View {
                         Text(store.draft.modeChoice.detail(oneWaySafe: store.draft.oneWaySafe,
                                                           targetIsLocal: targetIsLocal))
                             .font(.system(size: 10))
-                            .foregroundStyle(isReplicaChoice ? PanelColors.warning : Color.secondary.opacity(0.85))
+                            .foregroundStyle(isReplicaChoice ? PanelColors.warning : Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -106,7 +106,7 @@ struct NewSessionView: View {
                         .font(.system(size: 11))
                         Text(blockedSummary)
                             .font(.system(size: 10))
-                            .foregroundStyle(Color.secondary.opacity(0.85))
+                            .foregroundStyle(Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                         DisclosureGroup("Additional ignore patterns", isExpanded: $showIgnorePatterns) {
@@ -121,7 +121,7 @@ struct NewSessionView: View {
                                     .accessibilityLabel("Additional ignore patterns, one per line")
                                 Text("Optional · one pattern per line")
                                     .font(.system(size: 10))
-                                    .foregroundStyle(Color.secondary.opacity(0.85))
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                         .disclosureGroupStyle(FullWidthDisclosureStyle())
@@ -180,7 +180,7 @@ struct NewSessionView: View {
                 }
                 Text("Leave the port blank to use your SSH configuration.")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.secondary.opacity(0.85))
+                    .foregroundStyle(Color.secondary)
             }
         case .local:
             inlineField("Folder") {
@@ -224,6 +224,14 @@ struct NewSessionView: View {
                 .disabled(isCreating || !store.draft.canPreview)
                 .help("Compare both folders and see what the first sync would change")
             Spacer(minLength: 0)
+            if !isCreating, let problem = store.draft.problem {
+                Text(problem)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+                    .help(problem)
+            }
             Button("Cancel") { store.cancelForm() }
                 .keyboardShortcut(.cancelAction)
                 .disabled(isCreating)
