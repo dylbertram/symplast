@@ -40,7 +40,7 @@ install command.
 For the exact DMG downloaded from a published release:
 
 ```sh
-python3 scripts/generate-cask.py 0.2.0 dist/Symplast-0.2.0-bundled.dmg --output dist/symplast.rb
+python3 scripts/generate-cask.py 0.2.1 dist/Symplast-0.2.1-bundled.dmg --output dist/symplast.rb
 ```
 
 Use `--notarized` **only** for an actually notarized artifact. Copy that cask to

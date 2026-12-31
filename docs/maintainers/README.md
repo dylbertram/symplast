@@ -61,12 +61,12 @@ Before pushing, create the tag locally and confirm its commit is already
 reachable from `main` — the push must not run if the check fails:
 
 ```sh
-git tag -a v0.2.0 -m "Symplast 0.2.0"
-git merge-base --is-ancestor v0.2.0^{commit} origin/main && echo "ok: tag is in main"
-git push origin v0.2.0
+git tag -a v0.2.1 -m "Symplast 0.2.1"
+git merge-base --is-ancestor v0.2.1^{commit} origin/main && echo "ok: tag is in main"
+git push origin v0.2.1
 ```
 
-If the check fails, delete the local tag with `git tag -d v0.2.0`, re-create it
+If the check fails, delete the local tag with `git tag -d v0.2.1`, re-create it
 on the `main` release commit, and only then push. Never push a tag that points
 outside `main`.
 
@@ -75,7 +75,7 @@ version, builds checksum-pinned non-SSPL Mutagen source and all supported agents
 builds universal apps, signs them, notarizes/staples them (unless explicitly
 testing ad-hoc), creates DMGs, and hashes the **final** images. It attaches both
 DMGs, `SHA256SUMS`, and `symplast.rb` to a **draft** GitHub release. A manual run
-accepts `version=0.2.0`, but that tag must already exist; existing releases are
+accepts `version=0.2.1`, but that tag must already exist; existing releases are
 never overwritten.
 
 Publish the reviewed draft in GitHub's UI. That human `release.published` event
@@ -91,10 +91,10 @@ release has been created from it yet**, an admin must temporarily relax the
 ruleset, move the tag, and immediately restore the ruleset:
 
 ```sh
-git push origin :refs/tags/v0.2.0
-git tag -d v0.2.0
-git tag -a v0.2.0 <the main release commit> -m "Symplast 0.2.0"
-git push origin v0.2.0
+git push origin :refs/tags/v0.2.1
+git tag -d v0.2.1
+git tag -a v0.2.1 <the main release commit> -m "Symplast 0.2.1"
+git push origin v0.2.1
 ```
 
 Once a GitHub release exists for a tag, never move that tag — publish a new
