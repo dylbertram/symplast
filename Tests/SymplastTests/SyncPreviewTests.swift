@@ -169,6 +169,48 @@ final class SyncPreviewTests: XCTestCase {
         XCTAssertEqual(outcome(of: "target-only.txt", in: report.entries), .deleted(.target))
     }
 
+    /// Each mode picks its own winner, which decides what the first sync overwrites.
+    func testReportFollowsEverySyncModeForLocalFolders() async throws {
+        let source = try makeDirectory { root in
+            try write("changed.txt", in: root, contents: "local version")
+            try write("local-only.txt", in: root, contents: "a")
+        }
+        let target = try makeDirectory { root in
+            try write("changed.txt", in: root, contents: "target")
+            try write("target-only.txt", in: root, contents: "b")
+        }
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: target)
+        }
+
+        // Mode, one-way safe, then the outcome of each of the three files.
+        let cases: [(NewSessionDraft.ModeChoice, Bool, PreviewOutcome, PreviewOutcome, PreviewOutcome)] = [
+            (.twoWaySafe, true, .conflict, .created(.target), .created(.local)),
+            (.twoWayLocalWins, true, .overwritten(.target), .created(.target), .created(.local)),
+            (.twoWayRemoteWins, true, .overwritten(.local), .created(.target), .created(.local)),
+            (.oneWayLocalToRemote, true, .conflict, .created(.target), .kept(.target)),
+            (.oneWayLocalToRemote, false, .overwritten(.target), .created(.target), .deleted(.target)),
+            (.oneWayRemoteToLocal, true, .conflict, .kept(.local), .created(.local)),
+            (.oneWayRemoteToLocal, false, .overwritten(.local), .deleted(.local), .created(.local))
+        ]
+        for (mode, safe, changed, localOnly, targetOnly) in cases {
+            var draft = NewSessionDraft()
+            draft.localPath = source.path
+            draft.targetKind = .local
+            draft.localTargetPath = target.path
+            draft.modeChoice = mode
+            draft.oneWaySafe = safe
+
+            let report = await SyncPreviewService.report(for: draft)
+            let label = "\(mode), safe: \(safe)"
+            XCTAssertNil(report.notice, label)
+            XCTAssertEqual(outcome(of: "changed.txt", in: report.entries), changed, label)
+            XCTAssertEqual(outcome(of: "local-only.txt", in: report.entries), localOnly, label)
+            XCTAssertEqual(outcome(of: "target-only.txt", in: report.entries), targetOnly, label)
+        }
+    }
+
     func testReportExplainsWhenTheTargetCannotBeCompared() async {
         var draft = NewSessionDraft()
         draft.localPath = NSHomeDirectory()

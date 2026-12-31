@@ -111,8 +111,9 @@ to authenticate either.
   `Are you sure you want to continue connecting?`. The app cannot answer, so the
   connection fails. Connect once from Terminal (or `ssh-keyscan host >> ~/.ssh/known_hosts`)
   to record it.
-- **Wrong user or port.** Symplast's reconstructed targets do not keep a custom
-  port; set it explicitly or use a `~/.ssh/config` `Host` alias.
+- **Wrong user or port.** Check both in the session form. Symplast keeps a custom
+  port when you edit or restart a session. If you leave the port empty, SSH uses
+  the one from `~/.ssh/config`, or 22.
 - **Agent locked.** If your password manager locks, its socket stays but has no
   usable keys → `Permission denied (publickey)`. Unlock it and retry.
 - **Multiple agents.** Only one `SSH_AUTH_SOCK` is used. The Settings readout
