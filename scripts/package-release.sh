@@ -53,9 +53,12 @@ export MUTAGEN_AGENTS="${MUTAGEN_AGENTS:-$ROOT/build/mutagen/mutagen-agents.tar.
     echo "error: release packaging requires the pinned source build; use build-app.sh for custom local binaries" >&2
     exit 1
 }
-VERIFY_ARGS=()
-if [[ "$NOTARIZED" == "1" ]]; then VERIFY_ARGS+=(--signed); fi
-python3 "$ROOT/scripts/verify-mutagen.py" "$ROOT/build/mutagen" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
+python3 "$ROOT/scripts/verify-mutagen.py" "$ROOT/build/mutagen"
+if [[ "$NOTARIZED" == "1" ]]; then
+    # Only verified agents are signed, then the signed archive is checked again.
+    python3 "$ROOT/scripts/sign-mutagen-agents.py" "$MUTAGEN_AGENTS" --identity "$CODESIGN_IDENTITY"
+    python3 "$ROOT/scripts/verify-mutagen.py" "$ROOT/build/mutagen" --signed
+fi
 rm -rf "$DIST" "$STAGE"
 mkdir -p "$DIST" "$STAGE"
 

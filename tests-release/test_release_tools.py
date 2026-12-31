@@ -2,8 +2,10 @@
 import hashlib
 from html.parser import HTMLParser
 import importlib.util
+import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -23,6 +25,7 @@ def load(name):
 site = load("build-site")
 cask = load("generate-cask")
 mutagen = load("verify-mutagen")
+signer = load("sign-mutagen-agents")
 
 
 class ReleaseToolsTests(unittest.TestCase):
@@ -103,6 +106,79 @@ class ReleaseToolsTests(unittest.TestCase):
                 binary.write_bytes(invalid)
                 with self.assertRaises(ValueError):
                     mutagen.aix_metadata(binary)
+
+    def agent_archive(self, directory, names):
+        path = Path(directory) / "mutagen-agents.tar.gz"
+        with tarfile.open(path, "w:gz") as archive:
+            for name in names:
+                entry = tarfile.TarInfo(name)
+                entry.mode, entry.size = 0o755, len(name)
+                archive.addfile(entry, io.BytesIO(name.encode()))
+        return path
+
+    def test_only_macos_agents_are_signed_and_the_rest_are_unchanged(self):
+        def codesign(command, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:-1], ["codesign", "--sign", "Example", "--force",
+                                            "--options", "runtime", "--timestamp"])
+            with Path(command[-1]).open("ab") as binary:
+                binary.write(b"+signature")
+
+        names = sorted(mutagen.AGENTS)
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.agent_archive(temp, names)
+            with patch.object(signer.subprocess, "run", side_effect=codesign) as run:
+                signer.sign(path, "Example")
+            self.assertEqual(run.call_count, 2)
+            with tarfile.open(path) as archive:
+                members = archive.getmembers()
+                mutagen.check_members(members)
+                self.assertEqual([entry.name for entry in members], names)
+                for entry in members:
+                    suffix = b"+signature" if entry.name.startswith("darwin_") else b""
+                    self.assertEqual(archive.extractfile(entry).read(), entry.name.encode() + suffix)
+                    self.assertEqual(entry.mode, 0o755)
+            self.assertEqual(list(Path(temp).iterdir()), [path])
+
+    def test_failed_agent_signing_keeps_the_original_archive(self):
+        failure = subprocess.CalledProcessError(1, "codesign")
+        for names, effect, error in [(["darwin_amd64", "darwin_arm64"], failure, subprocess.CalledProcessError),
+                                     (["darwin_arm64", "linux_amd64"], None, ValueError)]:
+            with tempfile.TemporaryDirectory() as temp:
+                path = self.agent_archive(temp, names)
+                before = path.read_bytes()
+                with patch.object(signer.subprocess, "run", side_effect=effect):
+                    with self.assertRaises(error):
+                        signer.sign(path, "Example")
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(list(Path(temp).iterdir()), [path])
+
+    def test_workflow_actions_are_pinned_to_commits(self):
+        for workflow in (ROOT / ".github/workflows").glob("*.y*ml"):
+            for line in workflow.read_text().splitlines():
+                if re.match(r"\s*(- )?uses:", line):
+                    self.assertRegex(line, r"uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$", workflow.name)
+
+    def test_mutagen_source_builds_without_the_signing_identity(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        job, *steps = re.split(r"^      - ", workflow, flags=re.MULTILINE)
+        self.assertNotIn("CODESIGN_IDENTITY", job)
+        self.assertNotRegex(workflow, r"CODESIGN_IDENTITY=.*GITHUB_ENV")
+
+        def index(text):
+            matches = [number for number, step in enumerate(steps) if text in step]
+            self.assertEqual(len(matches), 1, text)
+            return matches[0]
+
+        lock, build = index("security lock-keychain"), index("scripts/fetch-mutagen.sh")
+        unlock, package = index("Unlock the signing keychain"), index("scripts/package-release.sh")
+        self.assertLess(index("security create-keychain"), lock)
+        self.assertLess(lock, build)
+        self.assertLess(build, unlock)
+        self.assertEqual(unlock + 1, package)
+        for step in steps[lock:unlock]:
+            self.assertNotIn("secrets.", step)
+            self.assertNotIn("CODESIGN_IDENTITY", step)
 
     def release(self):
         base = f"{site.REPOSITORY}/releases/download/v1.2.3"

@@ -2,6 +2,7 @@
 # Fetch pinned Mutagen source and build a non-SSPL CLI and all supported agents.
 # Requires macOS, Xcode Command Line Tools, Python 3, and the pinned Go toolchain.
 # No precompiled upstream release binaries are used.
+# The output is unsigned; scripts/package-release.sh signs the macOS agents.
 # Build a universal CLI and stage its agent bundle
 # for embedding. Outputs to build/mutagen/:
 #
@@ -34,6 +35,8 @@ export GOTOOLCHAIN=local
 export GOENV=off
 export GOWORK=off
 # Do not inherit user build tags (especially mutagensspl) or alternate targets.
+# Third-party build code must not see signing credentials.
+unset CODESIGN_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD
 unset GOFLAGS GOOS GOARCH GOARM GOAMD64 GOEXPERIMENT
 [[ "$(go env GOVERSION)" == "go$GO_VERSION" ]] || { echo "error: Go $GO_VERSION is required" >&2; exit 1; }
 SOURCE_URL="https://codeload.github.com/mutagen-io/mutagen/tar.gz/refs/tags/v$VERSION"
@@ -44,14 +47,9 @@ tar -xzf "$WORK/source.tar.gz" -C "$WORK"
 SOURCE="$WORK/mutagen-$VERSION"
 echo "==> Applying documented compatibility patch (obsolete windows/arm target)"
 (cd "$SOURCE" && patch --batch --forward -p1 < "$ROOT/scripts/mutagen-0.18.1.patch")
-SIGN_ARGS=()
-if [[ -n "${CODESIGN_IDENTITY:-}" && "$CODESIGN_IDENTITY" != "-" ]]; then
-    # Sign macOS agents BEFORE upstream puts them inside the tar archive.
-    SIGN_ARGS+=(--macos-codesign-identity="$CODESIGN_IDENTITY")
-fi
 echo "==> Building CLI and agents with --mode=release --sspl=false"
 (cd "$SOURCE" && go mod download && go mod verify && \
-    go run scripts/build.go --mode=release --sspl=false ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"})
+    go run scripts/build.go --mode=release --sspl=false)
 
 # Stage separately: failed source builds must not leave a mixed old/new bundle.
 STAGED="$WORK/staged"
@@ -88,9 +86,7 @@ The complete notices for the compiled non-SSPL code are included in the app's
 Contents/Resources/Mutagen-Licenses/Mutagen-Legal.txt. The upstream source is
 available at no charge; no source download is required to use the app.
 SOURCE
-VERIFY_ARGS=()
-if [[ -n "${CODESIGN_IDENTITY:-}" && "$CODESIGN_IDENTITY" != "-" ]]; then VERIFY_ARGS+=(--signed); fi
-python3 "$ROOT/scripts/verify-mutagen.py" "$STAGED" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
+python3 "$ROOT/scripts/verify-mutagen.py" "$STAGED"
 # OUT contains only generated artifacts from this script.
 rm -rf "$OUT"
 mkdir -p "$(dirname "$OUT")"

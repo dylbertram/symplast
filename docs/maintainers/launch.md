@@ -21,8 +21,8 @@
 - Run `swift test` and `python3 -m unittest discover -s tests-release -v`.
 - Install the exact Go version in `scripts/mutagen-source.json`, then run
   `bash scripts/fetch-mutagen.sh` and `VERSION=0.2.0 bash scripts/package-release.sh`.
-  For notarized releases set `CODESIGN_IDENTITY` before **both** commands so
-  archived macOS agents are signed too.
+  For notarized releases set `CODESIGN_IDENTITY` for the packaging command; it
+  signs the archived macOS agents too.
 - Mount each DMG read-only, inspect the app and Applications shortcut, and test on
   both Intel and Apple Silicon Macs running macOS 14+. A local `open` is not a
   Gatekeeper test.
