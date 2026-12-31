@@ -12,6 +12,7 @@ struct SessionRowView: View {
                 Text(session.name)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
+                    .truncationMode(.middle)
                     .help(session.name)
                     .layoutPriority(1)
                 Spacer(minLength: 4)
@@ -34,8 +35,8 @@ struct SessionRowView: View {
                 if !detail.isEmpty {
                     Text("·").foregroundStyle(.tertiary)
                     Text(detail)
-                        .font(.system(size: hasProblem ? 10 : 9))
-                        .foregroundStyle(hasProblem ? PanelColors.critical : Color.secondary.opacity(0.85))
+                        .font(.system(size: 10))
+                        .foregroundStyle(detailColor)
                         .lineLimit(1)
                         .help(detail)
                 }
@@ -67,12 +68,22 @@ struct SessionRowView: View {
 
     private var hasProblem: Bool { state == .disconnected || state == .error }
 
+    private var showsConflicts: Bool { session.conflictCount > 0 && !hasProblem && !session.isPaused }
+
+    private var detailColor: Color {
+        if hasProblem { return PanelColors.critical }
+        return showsConflicts ? PanelColors.warning : .secondary
+    }
+
     private var detail: String {
         if let error = store.connectionErrors[session.id] ?? session.lastError,
            hasProblem { return ErrorSummary.short(error) }
         if state == .disconnected { return disconnectedDetail }
         if state == .error { return session.status }
         if session.isPaused || state == .connecting { return "" }
+        if showsConflicts {
+            return "\(session.conflictCount) conflict\(session.conflictCount == 1 ? "" : "s") to resolve"
+        }
         return Format.contents(directories: session.alpha.directories,
                                files: session.alpha.files, size: session.alpha.totalFileSize)
     }
