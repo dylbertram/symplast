@@ -49,8 +49,10 @@ def verify():
         assert page.fragments.issubset(page.ids), f"Broken fragment on {name}"
         for link in page.links:
             if link.startswith("/") and not link.startswith("//"):
-                path = urlsplit(link).path.lstrip("/") or "index.html"
-                assert (OUTPUT / path).is_file(), f"Broken local page link: {link}"
+                # Cloudflare Pages serves /name from name.html and redirects
+                # /name.html to it, so links must use the short form.
+                path = urlsplit(link).path.lstrip("/") or "index"
+                assert (OUTPUT / f"{path}.html").is_file(), f"Broken local page link: {link}"
         for asset in page.assets:
             path = urlsplit(asset).path.lstrip("/")
             assert (OUTPUT / path).is_file(), f"Missing asset: {asset}"

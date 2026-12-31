@@ -79,7 +79,11 @@ fi
 # tap, then the usual install locations.
 find_mutagen_bin() {
     local candidates=()
-    if [[ -n "${MUTAGEN_BIN:-}" ]]; then candidates+=("$MUTAGEN_BIN"); fi
+    # An explicit path must exist; never embed a different binary instead.
+    if [[ -n "${MUTAGEN_BIN:-}" ]]; then
+        [[ -x "$MUTAGEN_BIN" ]] && printf '%s\n' "$MUTAGEN_BIN"
+        return
+    fi
     if command -v mutagen >/dev/null 2>&1; then candidates+=("$(command -v mutagen)"); fi
     if command -v brew >/dev/null 2>&1; then
         local prefix
@@ -99,7 +103,10 @@ find_mutagen_bin() {
 # an agent to the endpoint.
 find_agents_bundle() {
     local candidates=()
-    if [[ -n "${MUTAGEN_AGENTS:-}" ]]; then candidates+=("$MUTAGEN_AGENTS"); fi
+    if [[ -n "${MUTAGEN_AGENTS:-}" ]]; then
+        [[ -f "$MUTAGEN_AGENTS" ]] && printf '%s\n' "$MUTAGEN_AGENTS"
+        return
+    fi
     if [[ -n "${SRC:-}" ]]; then
         candidates+=("$(dirname "$SRC")/mutagen-agents.tar.gz")
         candidates+=("$(dirname "$SRC")/../libexec/mutagen-agents.tar.gz")

@@ -25,11 +25,12 @@ copy tooltip uses Bits UI. Screenshot assets are copied from the repository.
 python3 scripts/build-site.py
 npm run check --prefix site
 python3 scripts/verify-site.py
-python3 -m http.server 8080 --directory dist/site
+npm run preview --prefix site
 ```
 
-Without published release metadata, downloads display **Coming soon**. To
-preview a published release, pass `--release-metadata path/to/release.json` to
+The site always links the newest published release. The build fetches it from
+GitHub, or reuses the last generated data when offline, and fails when neither
+exists. To build from a specific release instead, pass `--release-metadata path/to/release.json` to
 the Python preparation/build command, and optionally `--homebrew-ready`. The
 metadata must describe a non-draft, non-prerelease `vX.Y.Z` release with both
 DMGs and `SHA256SUMS` at their exact GitHub download URLs. Only validated public

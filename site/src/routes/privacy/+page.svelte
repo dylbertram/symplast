@@ -5,7 +5,7 @@
 <svelte:head>
   <title>Privacy — Symplast</title>
   <meta name="description" content="How Symplast and its website handle your information." />
-  <link rel="canonical" href="https://symplast.app/privacy.html" />
+  <link rel="canonical" href="https://symplast.app/privacy" />
 </svelte:head>
 
 <header class="wrap flex items-center justify-between border-b border-line py-[30px]"><a class="brand" href="/">Symplast</a><a class="text-link" href="/">Back to home</a></header>
