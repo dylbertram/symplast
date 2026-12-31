@@ -104,6 +104,34 @@ extension ErrorHandlingTests {
         XCTAssertTrue(try commands(in: fixture.directory).contains("sync terminate sync_abc"))
     }
 
+    /// Mutagen allows several sessions with one name, so a name could hit the wrong one.
+    @MainActor
+    func testActionsAddressNamedSessionsByIdentifier() async throws {
+        let running = try sessionJSON(id: "sync_one", name: "project", connected: true)
+        let paused = try editedJSON(sessionJSON(id: "sync_two", name: "project", connected: true)) {
+            $0["paused"] = true
+        }
+        let fixture = try makeExecutable("[ \"$2\" = list ] && echo '[\(running),\(paused)]'; exit 0")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let (store, defaults, suite) = try makeStore(script: fixture.script)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        await store.refresh()
+        let one = try XCTUnwrap(store.sessions.first { $0.id == "sync_one" })
+        let two = try XCTUnwrap(store.sessions.first { $0.id == "sync_two" })
+        XCTAssertEqual([one.name, two.name], ["project", "project"])
+
+        let actions = [{ store.togglePause(one) }, { store.togglePause(two) }, { store.flush(one) },
+                       { store.reset(one) }, { store.terminate(one) }]
+        for action in actions {
+            action()
+            let deadline = Date().addingTimeInterval(3)
+            while !store.busySessionIDs.isEmpty && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        XCTAssertEqual(try commands(in: fixture.directory).filter { !$0.hasPrefix("sync list") },
+                       ["sync pause sync_one", "sync resume sync_two", "sync flush --skip-wait sync_one",
+                        "sync reset sync_one", "sync terminate sync_one"])
+    }
+
     @MainActor
     func testRememberedDefinitionMatchesTheLiveSession() async throws {
         let live = try editedJSON(sessionJSON(id: "id", name: "project", connected: true)) {
