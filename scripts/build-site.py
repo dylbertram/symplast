@@ -18,10 +18,10 @@ ASSETS = (("Resources/AppLogo.png", "mark.png"),
           ("docs/images/sessions-dark.png", "sessions-dark.png"))
 
 
-def release_data(release=None, homebrew_ready=False):
+def release_data(release=None):
     data = {"available": False, "version": None, "download": None,
             "app_only_download": None, "notes": None,
-            "notarized": False, "homebrew_ready": False}
+            "notarized": False}
     if not release or release.get("draft", True) or release.get("prerelease", True):
         return data
     tag = release.get("tag_name", "")
@@ -36,8 +36,7 @@ def release_data(release=None, homebrew_ready=False):
     return {"available": True, "version": version,
             "download": f"{base}/{filenames[0]}", "app_only_download": f"{base}/{filenames[1]}",
             "notes": f"{REPOSITORY}/releases/tag/{tag}",
-            "notarized": "<!-- symplast-distribution: notarized -->" in (release.get("body") or ""),
-            "homebrew_ready": bool(homebrew_ready)}
+            "notarized": "<!-- symplast-distribution: notarized -->" in (release.get("body") or "")}
 
 
 def latest_release():
@@ -53,7 +52,7 @@ def latest_release():
         return None
 
 
-def prepare(release=None, homebrew_ready=False):
+def prepare(release=None):
     # Only these public assets and validated fields enter the website build.
     assets = ROOT / "site/static/assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -62,12 +61,12 @@ def prepare(release=None, homebrew_ready=False):
     generated = ROOT / "site/src/lib/generated"
     generated.mkdir(parents=True, exist_ok=True)
     path = generated / "release.json"
-    data = release_data(release, homebrew_ready)
+    data = release_data(release)
     if not data["available"]:
         # The website has no coming-soon fallback: it always links the newest
         # published release. Builds without metadata (local runs, pull
         # requests) fetch it themselves.
-        data = release_data(latest_release(), homebrew_ready)
+        data = release_data(latest_release())
     if not data["available"]:
         previous = json.loads(path.read_text()) if path.is_file() else None
         if previous and previous.get("available"):
@@ -77,8 +76,8 @@ def prepare(release=None, homebrew_ready=False):
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def build(release=None, homebrew_ready=False):
-    prepare(release, homebrew_ready)
+def build(release=None):
+    prepare(release)
     allowed = {ROOT / "site/static" / name for name in STATIC_FILES}
     allowed.update(ROOT / "site/static/assets" / name for _, name in ASSETS)
     unexpected = [path for path in (ROOT / "site/static").rglob("*") if path.is_file() and path not in allowed]
@@ -91,8 +90,7 @@ def build(release=None, homebrew_ready=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-metadata", type=Path)
-    parser.add_argument("--homebrew-ready", action="store_true")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare assets and release data for Vite development")
     args = parser.parse_args()
     release = json.loads(args.release_metadata.read_text()) if args.release_metadata else None
-    (prepare if args.prepare_only else build)(release, args.homebrew_ready)
+    (prepare if args.prepare_only else build)(release)

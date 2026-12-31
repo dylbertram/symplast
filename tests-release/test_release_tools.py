@@ -211,17 +211,15 @@ class ReleaseToolsTests(unittest.TestCase):
                 "assets": [{"name": name, "browser_download_url": f"{base}/{name}"}
                            for name in ["Symplast-1.2.3-bundled.dmg", "Symplast-1.2.3.dmg", "SHA256SUMS"]]}
 
-    def test_no_release_does_not_advertise_download_or_brew(self):
-        values = site.release_data(homebrew_ready=True)
+    def test_no_release_does_not_advertise_download(self):
+        values = site.release_data()
         self.assertFalse(values["available"])
-        self.assertFalse(values["homebrew_ready"])
         self.assertIsNone(values["download"])
 
     def test_public_release_enables_the_exact_versioned_download(self):
-        values = site.release_data(self.release(), homebrew_ready=True)
+        values = site.release_data(self.release())
         self.assertEqual(values["download"], f"{site.REPOSITORY}/releases/download/v1.2.3/Symplast-1.2.3-bundled.dmg")
         self.assertEqual(values["app_only_download"], f"{site.REPOSITORY}/releases/download/v1.2.3/Symplast-1.2.3.dmg")
-        self.assertTrue(values["homebrew_ready"])
         self.assertFalse(values["notarized"])
 
     def test_both_dmg_options_must_exist_before_advertising_downloads(self):
@@ -249,9 +247,6 @@ class ReleaseToolsTests(unittest.TestCase):
         for icon in parser.icons:
             self.assertEqual(icon.get("aria-hidden"), "true")
             self.assertEqual(icon.get("focusable"), "false")
-
-    def test_brew_not_advertised_until_tap_is_ready(self):
-        self.assertFalse(site.release_data(self.release())["homebrew_ready"])
 
     def test_drafts_prereleases_and_incomplete_assets_are_not_downloadable(self):
         for change in [{"draft": True}, {"prerelease": True}, {"assets": []}, {"tag_name": "v1.2.3-beta"}]:
@@ -393,7 +388,7 @@ class ReleaseToolsTests(unittest.TestCase):
                 path.write_bytes(b"fixture")
             generated = root / "site/src/lib/generated"
             generated.mkdir(parents=True)
-            previous = site.release_data(self.release(), homebrew_ready=True)
+            previous = site.release_data(self.release())
             (generated / "release.json").write_text(json.dumps(previous))
             with patch.object(site, "ROOT", root), patch.object(site, "latest_release", return_value=None):
                 site.prepare(None)

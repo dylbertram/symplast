@@ -63,7 +63,7 @@
       </div>
       <div class="install-option border-t border-line">
         <h3 class="mb-3 flex items-center gap-2.5"><Icon name="terminal" class="size-[22px] text-accent" /><span>Install with Homebrew</span></h3>
-        {#if data.release.homebrew_ready}<CopyCommand /><p class="mt-2.5 text-[13px] text-muted">Installs the app with Mutagen from the Symplast tap.</p>{:else}<p class="text-[13px] text-muted">The Homebrew tap isn’t available yet. Use the direct download for now.</p>{/if}
+        <CopyCommand /><p class="mt-2.5 text-[13px] text-muted">Installs the app with Mutagen from the Symplast tap.</p>
       </div>
     </div>
   </section>

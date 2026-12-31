@@ -38,17 +38,6 @@ User-facing documentation lives in [`docs/`](../); this folder is for maintainer
   the same work on another branch is rejected even when the trees are
   byte-identical.
 
-## Variables (repository scope)
-
-| Name | Effect |
-| --- | --- |
-| `PAGES_ENABLED` | `true` only after the Cloudflare project and secrets exist |
-| `HOMEBREW_TAP` | `<owner>/homebrew-symplast`; empty disables cask publication |
-| `HOMEBREW_READY` | `true` only after the public install command has been tested |
-
-These must be repository variables, not environment-only, because job
-eligibility is evaluated before an environment is entered.
-
 ## Secrets (environment scope)
 
 - **`website`**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`

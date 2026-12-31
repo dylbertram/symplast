@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: vars.PAGES_ENABLED == 'true' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    if: github.repository == 'dylbertram/symplast' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: website
@@ -48,7 +48,6 @@ jobs:
       - name: Resolve public download availability and build
         env:
           GH_TOKEN: ${{ github.token }}
-          HOMEBREW_READY: ${{ vars.HOMEBREW_READY }}
         run: |
           set -euo pipefail
           args=()
@@ -61,7 +60,6 @@ jobs:
               exit 1
             fi
           fi
-          if [[ "$HOMEBREW_READY" == "true" ]]; then args+=(--homebrew-ready); fi
           python3 scripts/build-site.py "${args[@]}"
           python3 -m unittest discover -s tests-release -v
           npm run check --prefix site

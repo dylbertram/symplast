@@ -13,8 +13,7 @@ export function load() {
       download: release.download,
       app_only_download: release.app_only_download,
       notes: release.notes,
-      notarized: release.notarized,
-      homebrew_ready: release.homebrew_ready
+      notarized: release.notarized
     }
   };
 }

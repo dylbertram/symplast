@@ -31,10 +31,10 @@ npm run preview --prefix site
 The site always links the newest published release. The build fetches it from
 GitHub, or reuses the last generated data when offline, and fails when neither
 exists. To build from a specific release instead, pass `--release-metadata path/to/release.json` to
-the Python preparation/build command, and optionally `--homebrew-ready`. The
-metadata must describe a non-draft, non-prerelease `vX.Y.Z` release with both
-DMGs and `SHA256SUMS` at their exact GitHub download URLs. Only validated public
-fields are passed into Svelte; the release body and other metadata are not shipped.
+the Python preparation/build command. The metadata must describe a non-draft,
+non-prerelease `vX.Y.Z` release with both DMGs and `SHA256SUMS` at their exact
+GitHub download URLs. Only validated public fields are passed into Svelte; the
+release body and other metadata are not shipped.
 
 Generated assets and release data are gitignored. Never place credentials or
 private files in `site/static/`. The build rejects unexpected public files.

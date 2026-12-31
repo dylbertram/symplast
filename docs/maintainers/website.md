@@ -18,8 +18,7 @@ deployment directory.
    needed. Set an expiry and rotation reminder.
 4. Put `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the GitHub
    **website** environment. Never commit their values.
-5. Set repository variable `PAGES_ENABLED=true`. Run **Publish website** from
-   `main` and verify the `*.pages.dev` deployment.
+5. Run **Publish website** from `main` and verify the `*.pages.dev` deployment.
 6. In the Pages project → **Custom domains**, add the apex domain and follow the
    Pages association process before editing DNS. Wait until DNS and TLS are
    **Active**. `.app` domains are HTTPS-only via HSTS preload.
@@ -47,8 +46,7 @@ share session cookies.
 - The site links the exact versioned DMGs of the newest published stable release.
   If the repository is private or has no such release, the build fails and the
   previous deployment stays live; there is no placeholder page.
-- `HOMEBREW_READY=true` shows the install command. Set it only while the tap
-  works, and redeploy manually after changing it.
+- The Homebrew install command is always shown, so keep the tap working.
 - `_headers` prevents framing and adds baseline security headers. SvelteKit adds
   the script hashes for its content security policy to each page.
 
@@ -60,7 +58,7 @@ share session cookies.
   uploaded assets (the builder has an explicit allowlist).
 - Download works in an incognito browser and matches `SHA256SUMS`.
 - Site Gatekeeper text agrees with the release's actual notarization state.
-- Retain prior Pages deployments for rollback; disable `PAGES_ENABLED` to stop
-  automation.
+- Retain prior Pages deployments for rollback; disable the
+  **Publish website** workflow in GitHub Actions to stop automation.
 
 Reference: https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/
