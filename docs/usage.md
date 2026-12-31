@@ -23,7 +23,8 @@ file synchronization and continues running if you quit Symplast.
 5. Choose **Preview…** to compare both folders first: which files the first
    sync would add, overwrite or — in replica mode — delete. The comparison is
    an estimate from names, sizes and modification times, but it shows where an
-   overwrite would land. Confirm with **Create session**.
+   overwrite would land. Files with the same size but different dates may be
+   identical, so they are listed as **Possibly different**. Confirm with **Create session**.
 
 For SSH targets, use a key available through your SSH agent and configuration;
 Symplast cannot prompt for passwords or key passphrases. See

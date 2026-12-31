@@ -4,7 +4,7 @@ import Foundation
 struct SyncPreviewReport: Equatable {
     var localPath: String
     var targetPath: String
-    /// Files the sync would change. Unchanged files are only counted.
+    /// Files the sync would or might change. Unchanged files are only counted.
     var entries: [SyncPreview.Entry]
     var unchangedCount: Int
     /// True when a side had more files than the scan limit.
@@ -13,7 +13,8 @@ struct SyncPreviewReport: Equatable {
     /// target, unreachable server).
     var notice: String?
 
-    var changedCount: Int { entries.count }
+    var changedCount: Int { entries.count - possiblyDifferentCount }
+    var possiblyDifferentCount: Int { entries(for: .possiblyDifferent).count }
 
     func entries(for outcome: PreviewOutcome) -> [SyncPreview.Entry] {
         entries.filter { $0.outcome == outcome }
