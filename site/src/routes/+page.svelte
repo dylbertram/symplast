@@ -39,10 +39,10 @@
     </figure>
   </section>
   <section class="section wrap" id="features" aria-labelledby="sync-title">
-    <h2 id="sync-title">Real copies,<br />kept in sync.</h2>
+    <h2 id="sync-title">Two folders,<br />kept in sync.</h2>
     <p class="mt-6 max-w-[720px] text-base text-muted"><a href="https://mutagen.io/">Mutagen</a> watches two folders and transfers changes between your Mac and another folder or SSH server. Symplast is a native macOS app for creating and managing those sessions; Mutagen does the syncing.</p>
     <div class="feature-grid">
-      <article><h3>Edit here. Build there.</h3><p class="feature-copy">Keep a project on your Mac for your editor and local tools while a copy on your server stays up to date for remote builds or testing. Sync both ways, or one way from local to remote or remote to local. One-way sync leaves the destination’s own files alone unless you choose an exact copy, which can overwrite or delete them.</p></article>
+      <article><h3>Edit here. Build there.</h3><p class="feature-copy">Keep a project on your Mac for your editor and local tools while a copy on your server stays up to date for remote builds or testing. Sync both ways, or one way in either direction. One-way sync leaves the destination’s own files alone unless you choose an exact copy, which can overwrite or delete them.</p></article>
       <article><h3>Copies, not shortcuts.</h3><p class="feature-copy">A shortcut or symlink points to existing files; it doesn’t keep a second folder up to date. Sync gives each location its own files, even when they’re on different machines.</p></article>
       <article><h3>Work on local files.</h3><p class="feature-copy">A mounted network drive reads remote files over the network. With sync, your tools use local copies instead. Keep editing offline, and Mutagen syncs changes when the connection returns.</p></article>
       <article><h3>Browse remote folders.</h3><p class="feature-copy">For SSH targets, Symplast connects to the server and lists its folders, so you can pick one instead of looking the path up in a terminal.</p></article>
