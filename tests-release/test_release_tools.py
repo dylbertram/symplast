@@ -252,6 +252,34 @@ class ReleaseToolsTests(unittest.TestCase):
             for retired_copy in ["quiet", "Make yourself", "A note about", "SIGNING_NOTICE", "Everyday controls", "Your sessions, at a glance", "Less to remember"]:
                 self.assertNotIn(retired_copy, html)
 
+    def test_hero_image_declares_the_real_screenshot_size(self):
+        # A wrong ratio makes the page jump when the image loads.
+        html = (ROOT / "site/src/routes/+page.svelte").read_text()
+        for name in ["sessions-light.png", "sessions-dark.png"]:
+            header = (ROOT / "docs/images" / name).read_bytes()[:24]
+            width, height = (int.from_bytes(header[start:start + 4], "big") for start in (16, 20))
+            self.assertIn(f'width="{width}" height="{height}"', html, name)
+
+    def test_explicit_mutagen_paths_never_fall_back_to_another_copy(self):
+        # Run only the lookup functions, with a different mutagen on PATH.
+        script = (ROOT / "scripts/build-app.sh").read_text()
+        start, end = script.index("find_mutagen_bin() {"), script.index('if [[ "${BUNDLE_MUTAGEN:-0}" == "1" ]]')
+        with tempfile.TemporaryDirectory() as temp:
+            other = Path(temp) / "mutagen"
+            other.write_text("#!/bin/sh\n")
+            other.chmod(0o755)
+            agents = Path(temp) / "mutagen-agents.tar.gz"
+            agents.write_bytes(b"fixture")
+            for function, variable, present in [("find_mutagen_bin", "MUTAGEN_BIN", other),
+                                                ("find_agents_bundle", "MUTAGEN_AGENTS", agents)]:
+                for path in [present, Path(temp) / "missing"]:
+                    result = subprocess.run(
+                        ["bash", "-euo", "pipefail", "-c", f"{script[start:end]}\n{function}"],
+                        env={"PATH": f"{temp}:/usr/bin:/bin", "SRC": str(other), variable: str(path)},
+                        capture_output=True, text=True)
+                    self.assertEqual(result.stdout.strip(), str(path) if path == present else "", variable)
+                    self.assertEqual(result.returncode == 0, path == present, variable)
+
     def test_local_fragment_links_resolve(self):
         class Links(HTMLParser):
             def __init__(self):

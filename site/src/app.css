@@ -20,6 +20,8 @@
   body { @apply m-0 bg-page font-sans text-base leading-relaxed text-ink antialiased; }
   a { text-underline-offset: 4px; }
   a:hover { text-decoration: underline; }
+  /* Links inside sentences need more than colour to stand out from the text. */
+  p a { text-decoration: underline; }
   :focus-visible { @apply rounded outline-3 outline-offset-4 outline-accent; }
   h1, h2, h3, p { overflow-wrap: break-word; }
   h1 { @apply text-[clamp(42px,10vw,58px)] leading-[1.04] font-medium tracking-[-2.5px] md:text-[clamp(48px,5.2vw,68px)] md:tracking-[-3.5px]; }
