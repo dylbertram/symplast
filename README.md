@@ -48,7 +48,7 @@ Silicon and Intel Macs.
 ### Download
 
 Find published downloads on [GitHub Releases](https://github.com/dylbertram/symplast/releases).
-If no release is listed yet, use the [source build guide](docs/building.md).
+To build from source instead, use the [build guide](docs/building.md).
 
 - **With Mutagen: `Symplast-<version>-bundled.dmg`** — recommended easy install;
   everything needed for synchronization is included. No terminal setup required.
@@ -66,8 +66,7 @@ Applications or Spotlight. Look for its icon in the **menu bar**, not the Dock.
 
 ### Homebrew
 
-The release pipeline prepares a cask for the `dylbertram/symplast` tap.
-**Once the public tap is activated**, install the self-contained app with:
+Install the self-contained app from the `dylbertram/symplast` tap:
 
 ```sh
 brew install --cask dylbertram/symplast/symplast

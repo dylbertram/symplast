@@ -74,23 +74,17 @@ Two prompts appear, and they are **different secrets**:
 
 **`.p12` greyed out?** You are in the wrong category/keychain, or the key is
 absent: switch from "Certificates" to **My Certificates**; ensure the certificate
-is in the login keychain; confirm a private key is nested under it. Command-line
-fallback (exports every identity in login as one `.p12`; `codesign` still selects
-Developer ID by name):
-
-```sh
-security export -k ~/Library/Keychains/login.keychain-db \
-  -t identities -f pkcs12 -o ~/Desktop/DeveloperID.p12
-# then enter the random .p12 password when prompted
-```
+is in the login keychain; confirm a private key is nested under it. Do not fall
+back to `security export -t identities`: it cannot pick one identity, so the
+`.p12` would hold every private key in the keychain.
 
 ## Three passwords — do not confuse them
 
 | Secret                  | Protects                              | Issued by                     | Used at                                       |
 | ----------------------- | ------------------------------------- | ----------------------------- | --------------------------------------------- |
-| `MACOS_CERTIFICATE_PWD` | the exported `.p12` file              | **you** — random              | `security import … -P …` on the runner        |
-| `KEYCHAIN_PWD`          | the disposable runner keychain        | **you** — random              | `security create-keychain -p …` on the runner |
-| `APPLE_APP_PASSWORD`    | your Apple ID login, for notarization | **Apple** (account.apple.com) | `notarytool submit … --password …`            |
+| `MACOS_CERTIFICATE_PWD` | the exported `.p12` file              | **you** — random              | `security -i` import on the runner            |
+| `KEYCHAIN_PWD`          | the disposable runner keychain        | **you** — random              | `security -i` create/unlock on the runner     |
+| `APPLE_APP_PASSWORD`    | your Apple ID login, for notarization | **Apple** (account.apple.com) | `notarytool store-credentials`, at its prompt |
 
 The `.p12` password is local to the file and is never sent to Apple. Never reuse
 the app-specific password as the `.p12` or keychain password. Generate the two
@@ -108,7 +102,13 @@ release job can read them. `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PWD`, and
 `KEYCHAIN_PWD` are **CI-only**; local packaging does not use them because the
 certificate and key already live in the maintainer's keychain. For local
 packaging, copy [release.env.example](release.env.example) to a git-ignored
-`release.env` in the repository root.
+`release.env` in the repository root, and save the notarization credentials in
+your login keychain once. Enter the app-specific password at the prompt, not on
+the command line:
+
+```sh
+xcrun notarytool store-credentials symplast-notary --apple-id <apple-id> --team-id <TEAMID>
+```
 
 | Secret                    | Value                                                          |
 | ------------------------- | -------------------------------------------------------------- |
@@ -124,9 +124,9 @@ From the project directory root run:
 
 ```sh
 R=<owner>/symplast
-base64 -i ~/Desktop/DeveloperID.p12 | tr -d '\n' > /tmp/cert.b64
-gh secret set MACOS_CERTIFICATE --repo $R --env release --body "$(cat /tmp/cert.b64)"
-rm -f /tmp/cert.b64 ~/Desktop/DeveloperID.p12
+base64 -i ~/Desktop/DeveloperID.p12 | tr -d '\n' |
+  gh secret set MACOS_CERTIFICATE --repo $R --env release &&
+  rm -f ~/Desktop/DeveloperID.p12
 for s in MACOS_CODESIGN_IDENTITY MACOS_CERTIFICATE_PWD KEYCHAIN_PWD \
          APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
   gh secret set "$s" --repo $R --env release

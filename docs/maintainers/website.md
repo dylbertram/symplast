@@ -1,8 +1,9 @@
 # Website (Cloudflare Pages)
 
-The site is a **Direct Upload Pages** project, published by GitHub Actions. No
-database, Workers function, or framework is needed. Only `dist/site/` is
-uploaded; do not use the repository root as the deployment directory.
+The site is a **Direct Upload Pages** project, published by GitHub Actions.
+SvelteKit prerenders it to static files, so no database or Workers function is
+needed. Only `dist/site/` is uploaded; do not use the repository root as the
+deployment directory.
 
 ## One-time setup
 
@@ -43,10 +44,13 @@ share session cookies.
   and deploy production. Pull requests only validate via CI; fork PRs get no
   secrets.
 - The workflow always checks out **main**, even when triggered by a release tag.
-- A private repository or missing published release produces a **Coming soon**
-  site. Public stable releases supply the exact versioned bundled-DMG link.
-- Set `HOMEBREW_READY=true` only after the tap works, then manually redeploy.
-- `_headers` adds a no-script CSP and baseline security headers.
+- The site links the exact versioned DMGs of the newest published stable release.
+  If the repository is private or has no such release, the build fails and the
+  previous deployment stays live; there is no placeholder page.
+- `HOMEBREW_READY=true` shows the install command. Set it only while the tap
+  works, and redeploy manually after changing it.
+- `_headers` prevents framing and adds baseline security headers. SvelteKit adds
+  the script hashes for its content security policy to each page.
 
 ## Before declaring launch complete
 

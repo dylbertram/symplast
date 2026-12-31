@@ -10,7 +10,7 @@ If you only want the short version:
 
 ```sh
 # 1. put your mark at the repo root
-cp branding/symplast-mark.svg logo.svg
+cp my-mark.svg logo.svg   # skip this to keep the current logo
 
 # 2. build the app (regenerates the logo + icon for you)
 bash scripts/build-app.sh
