@@ -13,6 +13,7 @@ struct SyncPreviewView: View {
         var title: String
         var color: Color
         var outcomes: [PreviewOutcome]
+        var note: String?
         var id: String { title }
     }
 
@@ -25,6 +26,9 @@ struct SyncPreviewView: View {
                      outcomes: [.deleted(.target)]),
         PreviewGroup(title: "Deleted from the local folder", color: PanelColors.critical,
                      outcomes: [.deleted(.local)]),
+        PreviewGroup(title: "Possibly different", color: PanelColors.warning,
+                     outcomes: [.possiblyDifferent],
+                     note: "Same size, different date. If the contents differ, the sync mode decides whether they are overwritten or conflict."),
         PreviewGroup(title: "Added to the target", color: PanelColors.success,
                      outcomes: [.created(.target)]),
         PreviewGroup(title: "Added to the local folder", color: PanelColors.success,
@@ -125,6 +129,9 @@ struct SyncPreviewView: View {
     private func countLine(_ report: SyncPreviewReport) -> String {
         var parts = ["\(Format.number(report.changedCount)) changed",
                      "\(Format.number(report.unchangedCount)) unchanged"]
+        if report.possiblyDifferentCount > 0 {
+            parts.insert("\(Format.number(report.possiblyDifferentCount)) possibly different", at: 1)
+        }
         if report.truncated { parts.append("scan limited to \(Format.number(SyncPreviewService.fileLimit)) files per side") }
         return parts.joined(separator: " · ")
     }
@@ -144,6 +151,12 @@ struct SyncPreviewView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+            }
+            if let note = group.note {
+                Text(note)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(Array(entries.prefix(shown).enumerated()), id: \.offset) { _, entry in
                 HStack(spacing: 8) {

@@ -10,8 +10,8 @@ final class SyncPreviewTests: XCTestCase {
 
     func testOneWayLocalToRemoteSafeLeavesTargetOnlyFilesAlone() {
         let entries = SyncPreview.classify(
-            local: [file("new.txt"), file("same.txt"), file("newer.txt", modified: 2_000),
-                    file("older.txt", modified: 500)],
+            local: [file("new.txt"), file("same.txt"), file("newer.txt", size: 20, modified: 2_000),
+                    file("older.txt", size: 20, modified: 500)],
             remote: [file("target-only.txt"), file("same.txt"),
                      file("newer.txt", modified: 1_000), file("older.txt", modified: 1_000)],
             oneWaySource: .local, winner: nil)
@@ -26,7 +26,7 @@ final class SyncPreviewTests: XCTestCase {
 
     func testOneWayReplicaDeletesAndOverwritesTheTarget() {
         let entries = SyncPreview.classify(
-            local: [file("newer.txt", modified: 2_000), file("older.txt", modified: 500)],
+            local: [file("newer.txt", size: 20, modified: 2_000), file("older.txt", size: 20, modified: 500)],
             remote: [file("target-only.txt"), file("newer.txt", modified: 1_000),
                      file("older.txt", modified: 1_000)],
             oneWaySource: .local, winner: .local)
@@ -39,7 +39,7 @@ final class SyncPreviewTests: XCTestCase {
 
     func testOneWayRemoteToLocalTouchesTheLocalFolder() {
         let entries = SyncPreview.classify(
-            local: [file("local-only.txt"), file("stale.txt", modified: 500)],
+            local: [file("local-only.txt"), file("stale.txt", size: 20, modified: 500)],
             remote: [file("remote-only.txt"), file("stale.txt", modified: 2_000)],
             oneWaySource: .target, winner: nil)
 
@@ -59,8 +59,8 @@ final class SyncPreviewTests: XCTestCase {
         for (winner, expected) in [(nil, PreviewOutcome.conflict), (.local, .overwritten(.target)),
                                    (.target, .overwritten(.local))] as [(PreviewSide?, PreviewOutcome)] {
             let entries = SyncPreview.classify(
-                local: [file("local-only.txt"), file("local-newer.txt", modified: 2_000),
-                        file("remote-newer.txt", modified: 1_000), file("tied.txt", size: 10)],
+                local: [file("local-only.txt"), file("local-newer.txt", size: 20, modified: 2_000),
+                        file("remote-newer.txt", size: 20, modified: 1_000), file("tied.txt", size: 10)],
                 remote: [file("remote-only.txt"), file("local-newer.txt", modified: 1_000),
                          file("remote-newer.txt", modified: 2_000), file("tied.txt", size: 20)],
                 oneWaySource: nil, winner: winner)
@@ -69,6 +69,38 @@ final class SyncPreviewTests: XCTestCase {
             XCTAssertEqual(outcome(of: "remote-only.txt", in: entries), .created(.local))
             for path in ["local-newer.txt", "remote-newer.txt", "tied.txt"] {
                 XCTAssertEqual(outcome(of: path, in: entries), expected, path)
+            }
+        }
+    }
+
+    /// Dates change on copy or checkout, so equal sizes with different dates
+    /// must not be reported as an overwrite or conflict in any mode.
+    func testIdenticalFilesWithDifferentDatesAreOnlyPossiblyDifferent() async throws {
+        let source = try makeDirectory { root in
+            try write("copied.txt", in: root, contents: "same", modified: Date(timeIntervalSince1970: 1_000_000))
+        }
+        let target = try makeDirectory { root in
+            try write("copied.txt", in: root, contents: "same", modified: Date(timeIntervalSince1970: 2_000_000))
+        }
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: target)
+        }
+
+        for mode in NewSessionDraft.ModeChoice.allCases {
+            for safe in [true, false] {
+                var draft = NewSessionDraft()
+                draft.localPath = source.path
+                draft.targetKind = .local
+                draft.localTargetPath = target.path
+                draft.modeChoice = mode
+                draft.oneWaySafe = safe
+
+                let report = await SyncPreviewService.report(for: draft)
+                XCTAssertNil(report.notice)
+                XCTAssertEqual(report.entries.map(\.outcome), [.possiblyDifferent], "\(mode), safe: \(safe)")
+                XCTAssertEqual(report.changedCount, 0)
+                XCTAssertEqual(report.possiblyDifferentCount, 1)
             }
         }
     }

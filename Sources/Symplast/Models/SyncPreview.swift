@@ -26,6 +26,9 @@ enum PreviewOutcome: Hashable {
     /// Left untouched even though it differs (one-way safe).
     case kept(PreviewSide)
     case conflict
+    /// Same size but another modification time. Often identical: copying or
+    /// checking out files changes dates, and only Mutagen compares contents.
+    case possiblyDifferent
     case unchanged
 }
 
@@ -44,8 +47,8 @@ enum SyncPreview {
     /// Compare the two inventories into per-file outcomes.
     ///
     /// - `oneWaySource` names the side that propagates; `nil` means two-way.
-    /// - `winner` names the side whose version replaces the other when a file
-    ///   differs; `nil` leaves it as a conflict (the safe modes). A one-way
+    /// - `winner` names the side whose version replaces the other when sizes
+    ///   differ; `nil` leaves it as a conflict (the safe modes). A one-way
     ///   sync with a winner is a replica, which also deletes extra files.
     static func classify(
         local: [PreviewFile],
@@ -88,7 +91,9 @@ enum SyncPreview {
             if source == .target { return .created(.local) }
             return winner != nil ? .deleted(.target) : .kept(.target)
         case let (local?, remote?):
-            if local.size == remote.size && local.modified == remote.modified { return .unchanged }
+            if local.size == remote.size {
+                return local.modified == remote.modified ? .unchanged : .possiblyDifferent
+            }
             // Modification times never decide: without a shared history Mutagen
             // overwrites only where the mode names a winner.
             guard let winner else { return .conflict }

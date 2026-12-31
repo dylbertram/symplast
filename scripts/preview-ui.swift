@@ -164,6 +164,7 @@ struct UIPreview {
                 SyncPreview.Entry(path: "dist/app.css", outcome: .overwritten(.target), size: 131_000),
                 SyncPreview.Entry(path: "README.md", outcome: .overwritten(.target), size: 2_300),
                 SyncPreview.Entry(path: "assets/photo.jpg", outcome: .deleted(.target), size: 1_800_000),
+                SyncPreview.Entry(path: "assets/font.woff2", outcome: .possiblyDifferent, size: 48_000),
                 SyncPreview.Entry(path: "index.html", outcome: .created(.target), size: 8_400),
                 SyncPreview.Entry(path: "assets/icon.png", outcome: .created(.target), size: 56_000),
                 SyncPreview.Entry(path: "assets/hero.png", outcome: .created(.target), size: 2_400_000),
