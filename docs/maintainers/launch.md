@@ -41,8 +41,7 @@
 3. Inspect the draft artifacts and warning text. Publish the draft **manually**
    only after downloads can be publicly accessed. Never replace a published DMG
    under the same version; its Homebrew checksum would change.
-4. Configure [Homebrew](homebrew.md); test the public cask, then enable its site
-   CTA.
+4. Configure [Homebrew](homebrew.md); test the public cask.
 5. Configure the [website](website.md); deploy and attach the domain.
 6. Verify HTTPS, rendering, the DMG download, checksums, the Homebrew install, and
    first-launch guidance as an unauthenticated user.
@@ -50,5 +49,4 @@
 If the website goes live before a release is published, its build fails with
 "requires published release data" instead of showing a placeholder: the site
 always links the newest published release. Publishing a stable release triggers
-a site rebuild; after enabling Homebrew, manually rerun **Publish website** so
-its install command appears.
+a site rebuild.

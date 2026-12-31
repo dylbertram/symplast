@@ -19,13 +19,13 @@ concurrency:
 
 jobs:
   publish:
-    if: vars.HOMEBREW_TAP != ''
+    if: github.repository == 'dylbertram/symplast'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: homebrew
     env:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      TAP_REPOSITORY: ${{ vars.HOMEBREW_TAP }}
+      TAP_REPOSITORY: dylbertram/homebrew-symplast
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -36,7 +36,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          [[ "$TAP_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/homebrew-[A-Za-z0-9_.-]+$ ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" == "false" ]] || { echo "Public downloads require a public release repository" >&2; exit 1; }
           [[ "$(curl -fsSL "https://api.github.com/repos/$TAP_REPOSITORY" | jq -r .private)" == "false" ]] || { echo "The Homebrew tap must be public for anonymous installs" >&2; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
@@ -56,7 +55,7 @@ jobs:
       - name: Check out the public tap
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          repository: ${{ vars.HOMEBREW_TAP }}
+          repository: ${{ env.TAP_REPOSITORY }}
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
       - name: Update cask

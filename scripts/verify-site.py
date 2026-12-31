@@ -65,7 +65,7 @@ def verify():
             assert release["download"] in page.links
             assert release["app_only_download"] in page.links
             assert ("not notarized" in text) == (not release["notarized"])
-            assert ("brew install --cask" in text) == release["homebrew_ready"]
+            assert "brew install --cask dylbertram/symplast/symplast" in text, "Missing Homebrew command"
     forbidden = {"release.env", "package.json", "package-lock.json", "private-notes.md"}
     for path in OUTPUT.rglob("*"):
         assert path.name not in forbidden and not path.name.startswith(".env"), f"Private build file: {path}"
