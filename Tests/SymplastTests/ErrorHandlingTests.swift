@@ -314,7 +314,9 @@ final class ErrorHandlingTests: XCTestCase {
 
     @MainActor
     func makeStore(script: URL, saved: [SavedSession] = []) throws -> (AppStore, UserDefaults, String) {
-        let suite = "Symplast.ErrorTests.\(UUID().uuidString)"
+        // removePersistentDomain empties a preferences file but never deletes it. A path as
+        // the suite name keeps that file in the fixture's folder, not ~/Library/Preferences.
+        let suite = script.deletingLastPathComponent().appendingPathComponent("defaults").path
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         var settings = AppSettings()
         settings.mutagenPath = script.path
