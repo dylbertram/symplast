@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sessionCount: store.sessions.count,
                 savedCount: store.stoppedDefinitions.count,
                 daemonAvailable: store.daemonAvailable,
-                hasError: store.lastError != nil
+                hasError: store.listError != nil
             )
         }
         let screen = statusItem?.button?.window?.screen ?? NSScreen.main

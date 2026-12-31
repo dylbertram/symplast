@@ -58,6 +58,9 @@ enum ErrorSummary {
         if lower.contains("could not find the `mutagen` executable") {
             return "Mutagen isn't installed or its path is wrong. Set it in Settings."
         }
+        if lower.contains("daemon did not start") {
+            return "The Mutagen daemon could not be started."
+        }
         if lower.contains("daemon") {
             return "Mutagen daemon isn't running. Start it from the panel or Settings."
         }

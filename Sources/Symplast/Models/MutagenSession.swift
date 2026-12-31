@@ -6,6 +6,7 @@ struct MutagenEndpoint: Decodable {
     let protocolName: String?
     let user: String?
     let host: String?
+    let port: Int?
     let path: String?
     let connected: Bool?
     let scanned: Bool?
@@ -16,7 +17,7 @@ struct MutagenEndpoint: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case protocolName = "protocol"
-        case user, host, path, connected, scanned
+        case user, host, port, path, connected, scanned
         case directories, files, symbolicLinks, totalFileSize
     }
 
@@ -28,9 +29,7 @@ struct MutagenEndpoint: Decodable {
     var displayName: String {
         if isLocal { return path ?? "?" }
         let prefix = user.map { "\($0)@" } ?? ""
-        let hostPart = host ?? "?"
-        let portPart: String = ""
-        return "\(prefix)\(portPart)\(hostPart):\(path ?? "")"
+        return "\(prefix)\(host ?? "?"):\(path ?? "")"
     }
 
     /// Full form with the home directory shortened, letting the UI truncate the
@@ -45,25 +44,24 @@ struct MutagenEndpoint: Decodable {
 
     static func homeAbbreviated(_ path: String) -> String {
         let home = NSHomeDirectory()
-        if path.hasPrefix(home) {
-            return "~" + path.dropFirst(home.count)
-        }
-        return path
+        guard path == home || path.hasPrefix(home + "/") else { return path }
+        return "~" + path.dropFirst(home.count)
     }
 
-    /// Lossless-ish URL suitable for re-creating a session.
+    /// URL suitable for re-creating a session, in Mutagen's own syntax.
     var urlString: String {
         if isLocal { return path ?? "" }
         let prefix = user.map { "\($0)@" } ?? ""
-        return "\(prefix)\(host ?? ""):\(path ?? "")"
+        if let protocolName, protocolName != "ssh" {
+            let path = path ?? ""
+            return "\(protocolName)://\(prefix)\(host ?? "")\(path.hasPrefix("/") ? "" : "/")\(path)"
+        }
+        let portPart = port.map { ":\($0)" } ?? ""
+        return "\(prefix)\(host ?? "")\(portPart):\(path ?? "")"
     }
 
     static func abbreviate(_ path: String, keepLast: Int) -> String {
-        var value = path
-        let home = NSHomeDirectory()
-        if value.hasPrefix(home) {
-            value = "~" + value.dropFirst(home.count)
-        }
+        let value = homeAbbreviated(path)
         let components = value.split(separator: "/").map(String.init)
         guard components.count > keepLast + 1 else { return value }
         return "…/" + components.suffix(keepLast).joined(separator: "/")
@@ -74,24 +72,35 @@ struct MutagenEndpoint: Decodable {
 /// `mutagen sync list --template '{{json .}}'`.
 struct MutagenSession: Decodable, Identifiable {
     let identifier: String
-    let name: String
     let alpha: MutagenEndpoint
     let beta: MutagenEndpoint
     let successfulCycles: Int?
     let creationTime: String?
     let creatingVersion: String?
-    /// Sync mode (e.g. `two-way-resolved`). Only present in `mutagen sync list -l`.
+    /// Sync mode (e.g. `two-way-resolved`). Only present in `mutagen sync list -l`,
+    /// and omitted there when the session uses the default, `two-way-safe`.
     let mode: String?
     let lastError: String?
 
+    private let nameValue: String?
     private let pausedValue: Bool?
     private let statusValue: String?
     private let ignoreSpec: IgnoreSpec
 
-    struct IgnoreSpec: Decodable { let paths: [String]? }
+    private let conflicts: [Conflict]?
+    private let excludedConflicts: Int?
+
+    struct IgnoreSpec: Decodable {
+        let paths: [String]?
+        let vcs: Bool?
+    }
+
+    /// Only the number of conflicts is shown, so their contents are not read.
+    private struct Conflict: Decodable {}
 
     enum CodingKeys: String, CodingKey {
-        case identifier, name, alpha, beta
+        case identifier, alpha, beta, conflicts, excludedConflicts
+        case nameValue = "name"
         case successfulCycles, creationTime, creatingVersion, mode, lastError
         case pausedValue = "paused"
         case statusValue = "status"
@@ -99,9 +108,15 @@ struct MutagenSession: Decodable, Identifiable {
     }
 
     var id: String { identifier }
+    /// Mutagen omits the name of a session created without one.
+    var isNamed: Bool { nameValue?.isEmpty == false }
+    var name: String { isNamed ? nameValue! : identifier }
     var isPaused: Bool { pausedValue ?? false }
     var status: String { statusValue ?? "" }
     var ignorePaths: [String] { ignoreSpec.paths ?? [] }
+    var ignoreVCS: Bool { ignoreSpec.vcs ?? false }
+    /// Mutagen keeps reporting "watching" while conflicts wait to be resolved.
+    var conflictCount: Int { (conflicts?.count ?? 0) + (excludedConflicts ?? 0) }
 
     var isConnected: Bool { alpha.isConnected && beta.isConnected }
 

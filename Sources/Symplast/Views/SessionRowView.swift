@@ -94,7 +94,7 @@ struct SessionRowView: View {
             } else {
                 PanelIconButton(
                     symbol: session.isPaused ? "play.fill" : "pause.fill",
-                    label: session.isPaused ? "Resume session" : "Pause session"
+                    label: session.isPaused ? "Resume \(session.name)" : "Pause \(session.name)"
                 ) {
                     store.togglePause(session)
                 }
@@ -105,19 +105,15 @@ struct SessionRowView: View {
                 Button("Force sync cycle") { store.flush(session) }
                     .disabled(session.isPaused || !session.isConnected)
                 Divider()
-                Button("Reveal local folder") {
-                    NSWorkspace.shared.reveal(session.alpha.isLocal ? session.alpha.path ?? "" : session.beta.path ?? "")
+                if let local = [session.alpha, session.beta].first(where: \.isLocal)?.path {
+                    Button("Reveal local folder") { NSWorkspace.shared.reveal(local) }
+                    Button("Copy local path") { copyToPasteboard(local) }
                 }
-                Button("Copy local path") {
-                    copyToPasteboard(session.alpha.isLocal ? session.alpha.displayName : session.beta.displayName)
-                }
-                Button("Copy remote path") {
+                Button(session.alpha.isLocal && session.beta.isLocal ? "Copy target path" : "Copy remote path") {
                     copyToPasteboard(session.alpha.isLocal ? session.beta.displayName : session.alpha.displayName)
                 }
                 Divider()
-                Button("Reset history") {
-                    store.reset(session)
-                }
+                Button("Reset history…") { confirmReset() }
                 Button(role: .destructive) {
                     confirmTerminate()
                 } label: {
@@ -142,6 +138,19 @@ struct SessionRowView: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(value, forType: .string)
+    }
+
+    private func confirmReset() {
+        let alert = NSAlert()
+        alert.messageText = "Reset the history of “\(session.name)”?"
+        alert.informativeText = "The next sync runs like a first one: both sides are compared from scratch using this session’s sync mode. Files deleted on only one side since the last sync can come back."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            store.reset(session)
+        }
     }
 
     private func confirmTerminate() {

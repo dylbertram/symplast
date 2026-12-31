@@ -30,7 +30,7 @@ enum Layout {
             height += 4
         }
         if !daemonAvailable { height += bannerHeight }
-        if hasError && daemonAvailable { height += errorHeight }
+        if hasError { height += errorHeight }
         return min(620, height)
     }
 }
@@ -142,6 +142,8 @@ struct InlineError: View {
             .foregroundStyle(PanelColors.critical)
             .textSelection(.enabled)
             .help(message)
+            .contextMenu { Button("Copy full error", action: copy) }
+            .accessibilityAction(named: "Copy full error", copy)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let onDismiss {
@@ -159,5 +161,10 @@ struct InlineError: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Layout.errorHeight)
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message, forType: .string)
     }
 }

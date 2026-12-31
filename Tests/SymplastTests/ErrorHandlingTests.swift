@@ -301,7 +301,7 @@ final class ErrorHandlingTests: XCTestCase {
         }
     }
 
-    private func makeExecutable(_ body: String) throws -> (directory: URL, script: URL) {
+    func makeExecutable(_ body: String) throws -> (directory: URL, script: URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("opencode/symplast-errors-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -313,7 +313,7 @@ final class ErrorHandlingTests: XCTestCase {
     }
 
     @MainActor
-    private func makeStore(script: URL, saved: [SavedSession] = []) throws -> (AppStore, UserDefaults, String) {
+    func makeStore(script: URL, saved: [SavedSession] = []) throws -> (AppStore, UserDefaults, String) {
         let suite = "Symplast.ErrorTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         var settings = AppSettings()
@@ -323,7 +323,7 @@ final class ErrorHandlingTests: XCTestCase {
         return (AppStore(defaults: defaults), defaults, suite)
     }
 
-    private func sessionJSON(id: String, name: String? = nil, connected: Bool = false,
+    func sessionJSON(id: String, name: String? = nil, connected: Bool = false,
                              paused: Bool = false, error: String? = nil) throws -> String {
         var value: [String: Any] = [
             "identifier": id, "name": name ?? id, "paused": paused,

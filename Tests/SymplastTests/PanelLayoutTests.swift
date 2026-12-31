@@ -21,7 +21,7 @@ final class PanelLayoutTests: XCTestCase {
 
     func testErrorOnlyAddsHeightWhenDisplayed() {
         XCTAssertEqual(height(sessions: 1, hasError: true), 202)
-        XCTAssertEqual(height(daemonAvailable: false, hasError: true), 326)
+        XCTAssertEqual(height(daemonAvailable: false, hasError: true), 354)
     }
 
     func testManySessionsAreCappedForScrolling() {

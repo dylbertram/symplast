@@ -6,6 +6,9 @@ final class AppStore: ObservableObject {
     @Published private(set) var sessions: [MutagenSession] = []
     @Published private(set) var saved: [SavedSession] = []
     @Published private(set) var daemonAvailable = true
+    /// False until the first refresh finishes, so the panel does not claim there
+    /// are no sessions before it has looked.
+    @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
     @Published private(set) var isManualRefreshing = false
     @Published private(set) var versionCheckStatus: VersionCheckStatus = .notChecked
@@ -17,6 +20,8 @@ final class AppStore: ObservableObject {
     @Published var route: PanelRoute = .list
     @Published var draft = NewSessionDraft()
     @Published private(set) var editingOriginalName: String?
+    /// The live session being edited. Mutagen allows several with one name.
+    private var editingSessionID: String?
     @Published var settings: AppSettings {
         didSet { persistSettings() }
     }
@@ -32,6 +37,10 @@ final class AppStore: ObservableObject {
     /// rather than a background poll. Action errors stay on screen until the
     /// user dismisses them, so they don't flash away on the next refresh.
     private var lastErrorIsAction = false
+
+    /// The error to show in the session list. While the daemon is down its
+    /// banner already covers poll errors, but a failed action still needs saying.
+    var listError: String? { daemonAvailable || lastErrorIsAction ? lastError : nil }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -138,8 +147,10 @@ final class AppStore: ObservableObject {
         }.count
     }
 
+    var isExecutableMissing: Bool { client == nil }
+
     var detectedExecutablePath: String {
-        client?.executableURL.path ?? "not found"
+        client?.executableURL.path ?? "No executable found"
     }
 
     /// The SSH agent socket Mutagen will use, for the Settings readout.
@@ -159,14 +170,14 @@ final class AppStore: ObservableObject {
     /// Marketing version from the bundle, for the About section.
     var appVersion: String {
         let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        guard let short = info?["CFBundleShortVersionString"] as? String else { return "Development build" }
         let build = info?["CFBundleVersion"] as? String
         if let build, build != short { return "\(short) (\(build))" }
         return short
     }
 
     private var appVersionNumber: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     }
 
     func isBusy(_ session: MutagenSession) -> Bool {
@@ -180,6 +191,7 @@ final class AppStore: ObservableObject {
         sessions = value
         self.saved = saved
         self.daemonAvailable = daemonAvailable
+        hasLoaded = true
         if executableMissing { client = nil }
     }
 
@@ -204,12 +216,16 @@ final class AppStore: ObservableObject {
     func refresh() async {
         guard let client else {
             daemonAvailable = false
+            hasLoaded = true
             reportError(MutagenError.executableNotFound.errorDescription ?? "Mutagen not found", isAction: false)
             return
         }
         if isRefreshing { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            hasLoaded = true
+        }
 
         do {
             let list = try await client.listSessions()
@@ -289,12 +305,23 @@ final class AppStore: ObservableObject {
         }
     }
 
-    /// Automatically remember any live session we have not seen before, so it
-    /// can always be restarted after being terminated.
+    /// Automatically remember any live session, so it can always be restarted
+    /// after being terminated. Mutagen's own record is the accurate one, so it
+    /// also corrects a remembered definition that differs from it.
     private func syncSavedDefinitions(from list: [MutagenSession]) {
         var changed = false
-        for session in list where !saved.contains(where: { $0.name == session.name }) {
-            saved.append(SavedSession(from: session))
+        for session in list where session.isNamed {
+            var definition = SavedSession(from: session)
+            guard let index = saved.firstIndex(where: { $0.name == session.name }) else {
+                saved.append(definition)
+                changed = true
+                continue
+            }
+            definition.createdAt = saved[index].createdAt
+            // With several sessions of one name there is no telling which counts.
+            guard saved[index] != definition,
+                  list.filter({ $0.name == session.name }).count == 1 else { continue }
+            saved[index] = definition
             changed = true
         }
         if changed { persistSaved() }
@@ -309,28 +336,28 @@ final class AppStore: ObservableObject {
         perform(on: session) { client in
             if verb == "resume" {
                 self.dismissError()
-                try await client.resume([session.name])
+                try await client.resume([session.id])
             } else {
-                try await client.pause([session.name])
+                try await client.pause([session.id])
             }
         }
     }
 
     func flush(_ session: MutagenSession) {
         perform(on: session) { client in
-            try await client.flush([session.name])
+            try await client.flush([session.id])
         }
     }
 
     func terminate(_ session: MutagenSession) {
         perform(on: session) { client in
-            try await client.terminate([session.name])
+            try await client.terminate([session.id])
         }
     }
 
     func reset(_ session: MutagenSession) {
         perform(on: session) { client in
-            try await client.reset([session.name])
+            try await client.reset([session.id])
         }
     }
 
@@ -447,6 +474,7 @@ final class AppStore: ObservableObject {
     func beginNewSession() {
         draft = NewSessionDraft()
         editingOriginalName = nil
+        editingSessionID = nil
         route = .newSession
     }
 
@@ -455,7 +483,7 @@ final class AppStore: ObservableObject {
         remoteBrowseTarget = RemoteBrowseTarget(user: draft.sshUser,
                                                 host: draft.sshHost,
                                                 port: draft.sshPort,
-                                                path: draft.sshPath)
+                                                path: draft.remotePath)
         route = .remoteBrowser
     }
 
@@ -496,16 +524,18 @@ final class AppStore: ObservableObject {
     func beginEdit(_ definition: SavedSession) {
         draft = NewSessionDraft(from: definition)
         editingOriginalName = definition.name
+        editingSessionID = sessions.first { $0.name == definition.name }?.id
         route = .newSession
     }
 
     func beginEdit(_ session: MutagenSession) {
-        let definition = saved.first { $0.name == session.name } ?? SavedSession(from: session)
-        beginEdit(definition)
+        beginEdit(SavedSession(from: session))
+        editingSessionID = session.id
     }
 
     func cancelForm() {
         editingOriginalName = nil
+        editingSessionID = nil
         route = .list
     }
 
@@ -516,21 +546,59 @@ final class AppStore: ObservableObject {
             reportError(MutagenError.executableNotFound.errorDescription, isAction: true)
             return false
         }
+        let original = editingOriginalName
+        let originalID = editingSessionID
+        // Definitions are remembered by name, so a second one would replace the
+        // first.
+        if definition.name != original,
+           (saved.map(\.name) + sessions.map(\.name)).contains(definition.name) {
+            reportError("A session named “\(definition.name)” already exists.", isAction: true)
+            return false
+        }
+        let live = sessions.first { $0.id == originalID } ?? sessions.first { $0.name == original }
+        if let live {
+            guard !busySessionIDs.contains(live.id) else {
+                reportError("“\(live.name)” is still being updated. Try again in a moment.", isAction: true)
+                return false
+            }
+            busySessionIDs.insert(live.id)
+        }
+        defer { if let live { busySessionIDs.remove(live.id) } }
         do {
-            if let original = editingOriginalName {
-                let renamed = original != definition.name
-                // Mutagen has no in-place edit: terminate the existing session
-                // (same name or renamed) before recreating it.
-                if sessions.contains(where: { $0.name == original }) {
-                    try await client.terminate([original])
+            // Mutagen has no in-place edit. Pause the existing session while its
+            // replacement is created, and only then remove it, so a rejected
+            // edit leaves everything as it was.
+            if let live, !live.isPaused { try await client.pause([live.id]) }
+            do {
+                try await create(definition)
+            } catch {
+                if let live, !live.isPaused {
+                    do {
+                        try await client.resume([live.id])
+                    } catch let resumeError {
+                        throw MutagenError.commandFailed(command: "sync create",
+                            message: "\(errorMessage(error))\nCould not resume “\(live.name)”: \(errorMessage(resumeError))")
+                    }
+                    await refresh()
                 }
-                if renamed {
-                    saved.removeAll { $0.name == original }
-                    persistSaved()
+                throw error
+            }
+            // The replacement is running, so the edit is done even if removing
+            // its predecessor (left paused) fails.
+            var leftover: String?
+            if let live {
+                do { try await client.terminate([live.id]) } catch {
+                    leftover = "Could not remove the previous “\(live.name)”: \(errorMessage(error))"
                 }
             }
-            try await create(definition)
+            if let original, original != definition.name {
+                saved.removeAll { $0.name == original }
+                persistSaved()
+            }
+            if live != nil { await refresh() }
+            if let leftover { reportError(leftover, isAction: true) }
             editingOriginalName = nil
+            editingSessionID = nil
             syncPreview = nil
             route = .list
             return true
@@ -550,10 +618,12 @@ final class AppStore: ObservableObject {
         Task {
             do {
                 try await client?.ensureDaemon()
-                await refresh()
+                // `daemon start` succeeds even when the daemon exits at once.
+                _ = try await client?.listSessions()
             } catch {
-                reportError(errorMessage(error), isAction: true)
+                reportError("The Mutagen daemon did not start: \(errorMessage(error))", isAction: true)
             }
+            await refresh()
         }
     }
 
@@ -580,19 +650,19 @@ final class AppStore: ObservableObject {
     }
 
     private static func loadSettings(key: String, defaults: UserDefaults) -> AppSettings {
-        guard let data = defaults.data(forKey: key),
-              let value = try? JSONDecoder().decode(AppSettings.self, from: data) else {
-            return AppSettings()
-        }
-        return value
+        load(key: key, defaults: defaults) ?? AppSettings()
     }
 
     private static func loadSaved(key: String, defaults: UserDefaults) -> [SavedSession] {
-        guard let data = defaults.data(forKey: key),
-              let value = try? JSONDecoder().decode([SavedSession].self, from: data) else {
-            return []
-        }
-        return value
+        load(key: key, defaults: defaults) ?? []
+    }
+
+    /// The next save overwrites data this version can't read, so keep a copy.
+    private static func load<Value: Decodable>(key: String, defaults: UserDefaults) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        if let value = try? JSONDecoder().decode(Value.self, from: data) { return value }
+        defaults.set(data, forKey: key + ".unreadable")
+        return nil
     }
 
     private static func makeClient(settings: AppSettings) -> MutagenClient? {
