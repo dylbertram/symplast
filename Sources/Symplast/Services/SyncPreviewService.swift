@@ -49,7 +49,7 @@ enum SyncPreviewService {
             let entries = SyncPreview.classify(local: localScan.files,
                                                remote: targetFiles,
                                                oneWaySource: oneWaySource(for: draft),
-                                               replica: isReplica(for: draft))
+                                               winner: winner(for: draft))
             let changed = entries.filter { $0.outcome != .unchanged }
             return SyncPreviewReport(
                 localPath: localRoot,
@@ -81,8 +81,15 @@ enum SyncPreviewService {
         return draft.modeChoice == .oneWayLocalToRemote ? .local : .target
     }
 
-    private static func isReplica(for draft: NewSessionDraft) -> Bool {
-        draft.modeChoice.isOneWay && !draft.oneWaySafe
+    /// The side whose version of a differing file replaces the other's.
+    private static func winner(for draft: NewSessionDraft) -> PreviewSide? {
+        switch draft.modeChoice {
+        case .twoWaySafe: return nil
+        case .twoWayLocalWins: return .local
+        case .twoWayRemoteWins: return .target
+        case .oneWayLocalToRemote, .oneWayRemoteToLocal:
+            return draft.oneWaySafe ? nil : oneWaySource(for: draft)
+        }
     }
 
     private static func targetDescription(from draft: NewSessionDraft) -> String {
@@ -109,7 +116,7 @@ enum SyncPreviewService {
         case .remote:
             let client = SSHRemoteClient(executableURL: sshExecutable,
                                          user: draft.sshUser, host: draft.sshHost, port: draft.sshPort)
-            let files = try await client.inventory(at: draft.sshPath)
+            let files = try await client.inventory(at: draft.remotePath)
             return capped(files, description: draft.resolvedTarget)
         case .custom:
             let target = draft.customTarget.trimmingCharacters(in: .whitespacesAndNewlines)

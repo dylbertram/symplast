@@ -146,8 +146,12 @@ struct SSHRemoteClient {
     }
 
     private func execute(script: String, inaccessiblePath: String) async throws -> CommandResult {
-        var arguments = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-                         "-o", "StrictHostKeyChecking=accept-new"]
+        guard !destination.hasPrefix("-") else {
+            throw RemoteBrowseError.commandFailed("The SSH user or host can’t start with a dash.")
+        }
+        // Host key checking is left to the user's SSH configuration. In batch
+        // mode an unknown host fails instead of being trusted silently.
+        var arguments = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
         let port = port.trimmingCharacters(in: .whitespaces)
         if !port.isEmpty { arguments += ["-p", port] }
         arguments.append(destination)

@@ -24,7 +24,6 @@ struct RemoteBrowserView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelHeader(title: "Remote folder") { store.finishRemoteBrowse() }
-                .disabled(isLoading)
             Divider()
             if let error {
                 InlineError(message: error)
@@ -97,7 +96,7 @@ struct RemoteBrowserView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if entries.isEmpty {
-                Text("No folders here.")
+                Text(error == nil ? "No folders here." : "Couldn’t list this folder.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -147,7 +146,6 @@ struct RemoteBrowserView: View {
         HStack {
             Button("Cancel") { store.finishRemoteBrowse() }
                 .keyboardShortcut(.cancelAction)
-                .disabled(isLoading)
             Spacer()
             Button("Use this folder") {
                 store.finishRemoteBrowse(selecting: selectedPath)

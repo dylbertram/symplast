@@ -37,9 +37,9 @@ struct SavedSession: Codable, Identifiable, Hashable {
         self.name = session.name
         self.alpha = session.alphaURLString
         self.beta = session.betaURLString
-        self.mode = "two-way-safe"
-        self.ignorePaths = session.ignorePaths.filter { $0 != ".git/" }
-        self.ignoreVCS = session.ignorePaths.contains(".git/")
+        self.mode = session.mode ?? "two-way-safe"
+        self.ignorePaths = session.ignorePaths
+        self.ignoreVCS = session.ignoreVCS
         self.createdAt = Date()
     }
 

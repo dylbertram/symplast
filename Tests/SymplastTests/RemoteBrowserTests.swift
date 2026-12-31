@@ -139,7 +139,18 @@ final class RemoteBrowserTests: XCTestCase {
 
         let commands = try String(contentsOf: fixture.directory.appendingPathComponent("commands"))
         XCTAssertTrue(commands.contains("BatchMode=yes"), "browsing must never prompt")
+        XCTAssertFalse(commands.contains("StrictHostKeyChecking"), "an unknown host must not be trusted silently")
         XCTAssertTrue(commands.contains("deploy@studio.example.com"))
+    }
+
+    func testOptionLikeHostNeverReachesSSH() async throws {
+        let fixture = try makeSSH { "echo /" }
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        do {
+            _ = try await SSHRemoteClient(executableURL: fixture.script, user: "", host: "-oProxyCommand=x").list(at: "")
+            XCTFail("expected a refusal")
+        } catch {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("commands").path))
     }
 
     func testListReportsAMissingFolderAsInaccessible() async throws {

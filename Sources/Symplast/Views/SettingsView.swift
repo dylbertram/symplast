@@ -44,7 +44,7 @@ struct SettingsView: View {
                                 Image(systemName: "shippingbox")
                                 Text("Bundled with Symplast")
                             } else {
-                                Text("Detected: \(store.detectedExecutablePath)")
+                                Text(store.isExecutableMissing ? store.detectedExecutablePath : "Detected: \(store.detectedExecutablePath)")
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
@@ -101,7 +101,7 @@ struct SettingsView: View {
                         HStack(spacing: 6) {
                             Button("Start daemon") { store.startDaemon() }
                                 .controlSize(.small)
-                                .disabled(store.daemonAvailable || store.detectedExecutablePath == "not found")
+                                .disabled(store.daemonAvailable || store.isExecutableMissing)
                             Button("Refresh now") {
                                 Task { await store.refreshNow() }
                             }

@@ -37,7 +37,7 @@ struct MenuContentView: View {
                 daemonBanner
             }
 
-            if let error = store.lastError, store.daemonAvailable {
+            if let error = store.listError {
                 errorBanner(error)
             }
 
@@ -50,7 +50,11 @@ struct MenuContentView: View {
 
     @ViewBuilder
     private var content: some View {
-        if store.sessions.isEmpty && store.stoppedDefinitions.isEmpty {
+        if !store.hasLoaded {
+            ProgressView().controlSize(.small)
+                .accessibilityLabel("Loading sessions")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if store.sessions.isEmpty && store.stoppedDefinitions.isEmpty {
             emptyState
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -109,6 +113,7 @@ struct MenuContentView: View {
     }
 
     private var headerSubtitle: String {
+        if !store.hasLoaded { return "Loading sessions…" }
         if executableMissing { return "Mutagen not found" }
         if !store.daemonAvailable { return "Daemon not running" }
         if store.sessions.isEmpty { return "No active sessions" }
@@ -144,7 +149,7 @@ struct MenuContentView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private var executableMissing: Bool { store.detectedExecutablePath == "not found" }
+    private var executableMissing: Bool { store.isExecutableMissing }
 
     private func errorBanner(_ message: String) -> some View {
         InlineError(message: message) { store.dismissError() }
@@ -234,6 +239,7 @@ struct StoppedRowView: View {
                     .buttonStyle(.borderless)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Start \(definition.name)")
             }
             Menu {
                 Button("Edit…") { store.beginEdit(definition) }

@@ -162,19 +162,49 @@ final class MutagenClient {
     }
 
     private static func findViaLoginShell() -> String? {
+        // Startup files may print above the answer.
+        probe("/bin/zsh", ["-lc", "command -v mutagen"])?
+            .components(separatedBy: "\n")
+            .last { $0.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// Run a short helper command and return its stdout, or nil when it fails.
+    /// These run the user's shell startup files, which may print a lot, hang, or
+    /// leave a background process holding the pipe. Output is drained while the
+    /// command runs and every wait has a limit, because the first Mutagen
+    /// command waits for this.
+    static func probe(_ path: String, _ arguments: [String], environment: [String: String]? = nil,
+                      timeout: TimeInterval = 10) -> String? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lc", "command -v mutagen"]
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        if let environment { process.environment = environment }
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         do { try process.run() } catch { return nil }
-        process.waitUntilExit()
+
+        let collector = DataCollector()
+        let drained = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            while true {
+                let data = pipe.fileHandleForReading.availableData
+                if data.isEmpty { break }
+                _ = collector.append(data, isError: false, inspectAuthentication: false)
+            }
+            drained.signal()
+        }
+        guard exited.wait(timeout: .now() + timeout) == .success else {
+            // Interactive shells ignore SIGTERM.
+            kill(process.processIdentifier, SIGKILL)
+            return nil
+        }
+        _ = drained.wait(timeout: .now() + 0.5)
         guard process.terminationStatus == 0 else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let value = String(decoding: data, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        return String(decoding: collector.out, as: UTF8.self)
     }
 
     // MARK: - Process execution
@@ -284,7 +314,10 @@ final class MutagenClient {
     }
 
     func ensureDaemon() async throws {
-        _ = try await run(["daemon", "start"])
+        let result = try await run(["daemon", "start"])
+        guard result.succeeded else {
+            throw MutagenError.commandFailed(command: "daemon start", message: result.bestMessage)
+        }
     }
 
     func pause(_ names: [String]) async throws { try await simple("pause", names) }
@@ -292,18 +325,32 @@ final class MutagenClient {
     func terminate(_ names: [String]) async throws { try await simple("terminate", names) }
     func reset(_ names: [String]) async throws { try await simple("reset", names) }
     func flush(_ names: [String]) async throws {
-        _ = try await run(["sync", "flush", "--skip-wait"] + names)
+        let result = try await run(["sync", "flush", "--skip-wait"] + names)
+        guard result.succeeded else {
+            throw MutagenError.commandFailed(command: "sync flush", message: result.bestMessage)
+        }
     }
 
+    /// Connecting to a server for the first time, or after a Mutagen update,
+    /// also copies the agent there, which can take a while on a slow link.
+    private static let connectTimeout: TimeInterval = 120
+
     private func simple(_ verb: String, _ names: [String]) async throws {
-        let result = try await run(["sync", verb] + names)
+        let connects = verb == "resume" || verb == "reset"
+        let result = try await run(["sync", verb] + names, timeout: connects ? Self.connectTimeout : 30)
         guard result.succeeded else {
             throw MutagenError.commandFailed(command: "sync \(verb)", message: result.bestMessage)
         }
     }
 
     func create(_ definition: SavedSession) async throws {
-        var arguments = ["sync", "create", definition.alpha, definition.beta]
+        let endpoints = [definition.alpha, definition.beta].map(NewSessionDraft.mutagenURL)
+        // Mutagen hands an SSH destination to ssh unguarded, so one that starts
+        // with a dash would become an ssh option such as -oProxyCommand.
+        guard !endpoints.contains(where: { $0.hasPrefix("-") }) else {
+            throw MutagenError.commandFailed(command: "sync create", message: "A folder or host can’t start with a dash.")
+        }
+        var arguments = ["sync", "create"] + endpoints
         arguments += ["--name", definition.name, "--mode", definition.mode]
         if definition.ignoreVCS { arguments.append("--ignore-vcs") }
         for path in definition.ignorePaths {
@@ -311,7 +358,7 @@ final class MutagenClient {
             guard !trimmed.isEmpty else { continue }
             arguments += ["--ignore", trimmed]
         }
-        let result = try await run(arguments)
+        let result = try await run(arguments, timeout: Self.connectTimeout)
         guard result.succeeded else {
             throw MutagenError.commandFailed(command: "sync create", message: result.bestMessage)
         }
@@ -393,17 +440,9 @@ final class MutagenClient {
 
     /// Whether `ssh-add` can list identities from this agent (exit status 0).
     private static func agentHasKeys(_ socket: String) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-add")
-        process.arguments = ["-l"]
         var environment = ProcessInfo.processInfo.environment
         environment["SSH_AUTH_SOCK"] = socket
-        process.environment = environment
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        return probe("/usr/bin/ssh-add", ["-l"], environment: environment) != nil
     }
 
     /// Read an environment variable the way the user's shell sees it. GUI apps
@@ -413,17 +452,8 @@ final class MutagenClient {
     /// usually put `SSH_AUTH_SOCK`. Startup files may print output of their
     /// own, so the value travels back on a marked line. Returns nil on failure.
     private static func shellEnvironmentVariable(_ key: String, arguments: [String]) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = arguments + ["printf '\\nsymplast-env:%s\\n' \"$\(key)\""]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(decoding: data, as: UTF8.self)
+        let script = "printf '\\nsymplast-env:%s\\n' \"$\(key)\""
+        guard let output = probe("/bin/zsh", arguments + [script]) else { return nil }
         // The last marked line wins: startup files may have printed above it.
         guard let line = output.components(separatedBy: "\n")
             .last(where: { $0.hasPrefix("symplast-env:") }) else { return nil }
@@ -433,18 +463,8 @@ final class MutagenClient {
     }
 
     private static func launchctlGetenv(_ key: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = ["getenv", key]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        do { try process.run() } catch { return nil }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let value = String(decoding: data, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = probe("/bin/launchctl", ["getenv", key])?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return value.isEmpty ? nil : value
     }
 }

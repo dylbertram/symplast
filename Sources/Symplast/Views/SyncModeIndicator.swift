@@ -10,6 +10,7 @@ import SwiftUI
 /// - One-way (safe): a single arrow from alpha to beta.
 /// - One-way (replica): a single, bolder orange arrow (beta is overwritten).
 struct SyncModeIndicator: View {
+    /// Mutagen omits the mode for its default, two-way-safe.
     let mode: String?
     let alphaIsLocal: Bool
     var vertical = false
@@ -17,7 +18,7 @@ struct SyncModeIndicator: View {
     var body: some View {
         Group {
             switch mode {
-            case "two-way-safe":
+            case "two-way-safe", nil:
                 bidirectional
             case "two-way-resolved":
                 if vertical {
@@ -38,7 +39,7 @@ struct SyncModeIndicator: View {
                     .fontWeight(.bold)
                     .foregroundStyle(PanelColors.warning)
             default:
-                bidirectional
+                Image(systemName: "questionmark")
             }
         }
         .font(.system(size: 10))
@@ -61,7 +62,7 @@ struct SyncModeIndicator: View {
 
     private var helpText: String {
         switch mode {
-        case "two-way-safe":
+        case "two-way-safe", nil:
             return "Two-way sync: changes flow both ways; conflicts are left for you to resolve."
         case "two-way-resolved":
             return "Two-way sync: conflicts are resolved in favour of the \(alphaSideName) side (trophy)."

@@ -49,7 +49,20 @@ struct NewSessionDraft: Codable, Equatable {
 
         /// Explanation shown under the picker. One-way modes also reflect the
         /// Safe checkbox, so the text clarifies exactly which choice is active.
-        func detail(oneWaySafe: Bool) -> String {
+        func detail(oneWaySafe: Bool, targetIsLocal: Bool = false) -> String {
+            Self.naming(detailText(oneWaySafe: oneWaySafe), targetIsLocal: targetIsLocal)
+        }
+
+        func title(targetIsLocal: Bool) -> String { Self.naming(title, targetIsLocal: targetIsLocal) }
+
+        /// With a local folder as the target there is no "remote" to speak of.
+        private static func naming(_ text: String, targetIsLocal: Bool) -> String {
+            guard targetIsLocal else { return text }
+            return text.replacingOccurrences(of: "remote", with: "target")
+                .replacingOccurrences(of: "Remote", with: "Target")
+        }
+
+        private func detailText(oneWaySafe: Bool) -> String {
             switch self {
             case .twoWaySafe:
                 return "Changes flow in both directions. If the same file is edited on both sides, it is left as a conflict for you to resolve."
@@ -188,42 +201,85 @@ struct NewSessionDraft: Codable, Equatable {
         case .remote:
             let host = sshHost.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !host.isEmpty else { return "" }
-            let user = sshUser.trimmingCharacters(in: .whitespacesAndNewlines)
-            let prefix = user.isEmpty ? "" : "\(user)@"
-            var path = sshPath.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !path.isEmpty && !path.hasPrefix("/") { path = "/" + path }
-            let port = sshPort.trimmingCharacters(in: .whitespacesAndNewlines)
-            if port.isEmpty {
-                return "\(prefix)\(host):\(path)"
-            }
-            return "ssh://\(prefix)\(host):\(port)\(path)"
+            return Self.sshURL(user: sshUser.trimmingCharacters(in: .whitespacesAndNewlines), host: host,
+                               port: sshPort.trimmingCharacters(in: .whitespacesAndNewlines), path: remotePath)
         }
+    }
+
+    /// The remote folder as Mutagen will receive it: absolute, or relative to
+    /// the remote home when it starts with `~`.
+    var remotePath: String {
+        let path = sshPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty || path.hasPrefix("/") || path.hasPrefix("~") ? path : "/" + path
+    }
+
+    /// Mutagen has no `ssh://` scheme: it reads that as a host named "ssh". A
+    /// port goes between the host and the path instead.
+    private static func sshURL(user: String, host: String, port: String, path: String) -> String {
+        (user.isEmpty ? "" : "\(user)@") + host + (port.isEmpty ? "" : ":\(port)") + ":" + path
+    }
+
+    /// Rewrite the `ssh://` spelling, which the form accepts and older versions
+    /// saved, into the one Mutagen understands. Anything else passes through.
+    static func mutagenURL(_ value: String) -> String {
+        guard value.hasPrefix("ssh://"), let endpoint = parseSSHEndpoint(value) else { return value }
+        return sshURL(user: endpoint.user, host: endpoint.host, port: endpoint.port, path: endpoint.path)
     }
 
     /// True when the chosen mode should list the target endpoint first.
     var swapsEndpoints: Bool {
         guard !resolvedTarget.isEmpty else { return false }
-        switch modeChoice {
-        case .twoWayRemoteWins:
-            // With a local folder on both sides there is no "remote" side to
-            // favour, and the orientation cannot be recovered when editing.
-            return !Self.looksLocal(resolvedTarget)
-        case .oneWayRemoteToLocal:
-            return true
-        default:
-            return false
+        return modeChoice.swapsEndpoints
+    }
+
+    var isValid: Bool { problem == nil }
+
+    /// What still has to be filled in or corrected before the session can be
+    /// created, or nil when the form is complete.
+    var problem: String? {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return "Enter a session name." }
+        // Mutagen's own rule, checked before an edit touches a live session.
+        guard name.first?.isLetter == true, name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+            return "Names use letters, numbers and dashes."
+        }
+        if PathUtil.expand(localPath).isEmpty { return "Choose a local folder." }
+        return targetProblem
+    }
+
+    private var targetProblem: String? {
+        switch targetKind {
+        case .local:
+            return resolvedTarget.isEmpty ? "Choose a target folder." : nil
+        case .custom:
+            if resolvedTarget.isEmpty { return "Enter a target URL." }
+            return resolvedTarget.hasPrefix("-") ? "The target can’t start with a dash." : nil
+        case .remote:
+            let host = sshHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            if host.isEmpty { return "Enter the SSH host." }
+            // Mutagen would read "a/b:/path" as a local folder, and ssh would
+            // read a leading dash as an option.
+            if host.contains("/") || resolvedTarget.hasPrefix("-") { return "Check the SSH user and host." }
+            let port = sshPort.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Mutagen treats a port it can't parse as part of the path.
+            if !port.isEmpty && !(Int(port).map { (1...65_535).contains($0) } ?? false) {
+                return "Enter a port from 1 to 65535."
+            }
+            return remotePath.isEmpty ? "Enter the remote folder." : nil
         }
     }
 
-    var isValid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && !PathUtil.expand(localPath).isEmpty
-            && !resolvedTarget.isEmpty
+    /// A name Mutagen accepts, suggested from the chosen folder.
+    static func suggestedName(forFolder path: String) -> String {
+        let words = URL(fileURLWithPath: path).lastPathComponent
+            .split { !($0.isLetter || $0.isNumber) }.joined(separator: "-")
+        let base = words.first?.isLetter == true ? words : "folder-" + words
+        return words.isEmpty ? "folder-sync" : base + "-sync"
     }
 
     /// Enough filled in to compare the two sides, which needs no session name.
     var canPreview: Bool {
-        !PathUtil.expand(localPath).isEmpty && !resolvedTarget.isEmpty
+        !PathUtil.expand(localPath).isEmpty && targetProblem == nil
     }
 
     func toSavedSession() -> SavedSession {
@@ -254,19 +310,20 @@ struct NewSessionDraft: Codable, Equatable {
     // MARK: - SSH parsing
 
     /// Split an SSH-looking target into its components, for both the
-    /// `ssh://user@host:port/path` and the `user@host:path` spelling. Any other
-    /// URL scheme, or a bare `host:path` with no user, is not SSH here.
+    /// `ssh://user@host:port/path` and the `user@host[:port]:path` spelling. Any
+    /// other URL scheme, or a bare `host:path` with no user, is not SSH here.
     static func parseSSHEndpoint(_ value: String) -> (user: String, host: String, port: String, path: String)? {
         if value.hasPrefix("ssh://") {
             let rest = String(value.dropFirst("ssh://".count))
             guard let slash = rest.firstIndex(of: "/") else { return nil }
             let authority = String(rest[..<slash])
-            let path = String(rest[slash...])
+            var path = String(rest[slash...])
+            if path.hasPrefix("/~") { path.removeFirst() }
             guard !authority.isEmpty else { return nil }
             let (user, hostPort) = splitUser(authority)
             let (host, port) = splitPort(hostPort)
             guard let host, !host.isEmpty else { return nil }
-            return (user ?? "admin", host, port ?? "", path)
+            return (user ?? "", host, port ?? "", path)
         }
 
         // Anything else with a scheme (docker://, http://, …) is a custom
@@ -276,11 +333,16 @@ struct NewSessionDraft: Codable, Equatable {
         let prefix = String(value[..<colon])
         guard prefix.contains("@") else { return nil }
         var path = String(value[value.index(after: colon)...])
-        let (user, hostPort) = splitUser(prefix)
-        let (host, port) = splitPort(hostPort)
-        guard let host, !host.isEmpty else { return nil }
-        if !path.isEmpty && !path.hasPrefix("/") { path = "/" + path }
-        return (user ?? "admin", host, port ?? "", path)
+        let (user, host) = splitUser(prefix)
+        guard !host.isEmpty else { return nil }
+        var port = ""
+        if let end = path.firstIndex(of: ":"), UInt16(path[..<end]) != nil {
+            port = String(path[..<end])
+            path = String(path[path.index(after: end)...])
+        }
+        // Mutagen resolves other relative paths against the remote home.
+        if !path.isEmpty && !path.hasPrefix("/") && !path.hasPrefix("~") { path = "~/" + path }
+        return (user ?? "", host, port, path)
     }
 
     private mutating func parseSSH(_ value: String) -> Bool {

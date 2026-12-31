@@ -44,13 +44,14 @@ enum SyncPreview {
     /// Compare the two inventories into per-file outcomes.
     ///
     /// - `oneWaySource` names the side that propagates; `nil` means two-way.
-    /// - `replica` replaces the "left alone" outcomes of one-way safe with
-    ///   overwrites and deletions.
+    /// - `winner` names the side whose version replaces the other when a file
+    ///   differs; `nil` leaves it as a conflict (the safe modes). A one-way
+    ///   sync with a winner is a replica, which also deletes extra files.
     static func classify(
         local: [PreviewFile],
         remote: [PreviewFile],
         oneWaySource: PreviewSide?,
-        replica: Bool
+        winner: PreviewSide?
     ) -> [Entry] {
         var localByPath: [String: PreviewFile] = [:]
         for file in local { localByPath[file.path] = file }
@@ -63,7 +64,7 @@ enum SyncPreview {
             let remoteFile = remoteByPath[path]
             entries.append(Entry(path: path,
                                  outcome: outcome(local: localFile, remote: remoteFile,
-                                                  oneWaySource: oneWaySource, replica: replica),
+                                                  oneWaySource: oneWaySource, winner: winner),
                                  size: (localFile ?? remoteFile)?.size ?? 0))
         }
         return entries.sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
@@ -73,7 +74,7 @@ enum SyncPreview {
         local: PreviewFile?,
         remote: PreviewFile?,
         oneWaySource: PreviewSide?,
-        replica: Bool
+        winner: PreviewSide?
     ) -> PreviewOutcome {
         switch (local, remote) {
         case (nil, nil):
@@ -81,27 +82,17 @@ enum SyncPreview {
         case (_?, nil):
             guard let source = oneWaySource else { return .created(.target) }
             if source == .local { return .created(.target) }
-            return replica ? .deleted(.local) : .kept(.local)
+            return winner != nil ? .deleted(.local) : .kept(.local)
         case (nil, _?):
             guard let source = oneWaySource else { return .created(.local) }
             if source == .target { return .created(.local) }
-            return replica ? .deleted(.target) : .kept(.target)
+            return winner != nil ? .deleted(.target) : .kept(.target)
         case let (local?, remote?):
             if local.size == remote.size && local.modified == remote.modified { return .unchanged }
-            switch oneWaySource {
-            case .local:
-                if local.modified > remote.modified { return .overwritten(.target) }
-                if local.modified < remote.modified { return replica ? .overwritten(.target) : .kept(.target) }
-                return replica ? .overwritten(.target) : .conflict
-            case .target:
-                if remote.modified > local.modified { return .overwritten(.local) }
-                if remote.modified < local.modified { return replica ? .overwritten(.local) : .kept(.local) }
-                return replica ? .overwritten(.local) : .conflict
-            case nil:
-                if local.modified > remote.modified { return .overwritten(.target) }
-                if remote.modified > local.modified { return .overwritten(.local) }
-                return .conflict
-            }
+            // Modification times never decide: without a shared history Mutagen
+            // overwrites only where the mode names a winner.
+            guard let winner else { return .conflict }
+            return .overwritten(winner == .local ? .target : .local)
         }
     }
 }

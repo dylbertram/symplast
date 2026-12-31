@@ -14,14 +14,14 @@ final class SyncPreviewTests: XCTestCase {
                     file("older.txt", modified: 500)],
             remote: [file("target-only.txt"), file("same.txt"),
                      file("newer.txt", modified: 1_000), file("older.txt", modified: 1_000)],
-            oneWaySource: .local, replica: false)
+            oneWaySource: .local, winner: nil)
 
         XCTAssertEqual(outcome(of: "new.txt", in: entries), .created(.target))
         XCTAssertEqual(outcome(of: "target-only.txt", in: entries), .kept(.target))
         XCTAssertEqual(outcome(of: "same.txt", in: entries), .unchanged)
-        XCTAssertEqual(outcome(of: "newer.txt", in: entries), .overwritten(.target))
-        XCTAssertEqual(outcome(of: "older.txt", in: entries), .kept(.target),
-                       "a newer target file is left alone in safe mode")
+        XCTAssertEqual(outcome(of: "newer.txt", in: entries), .conflict,
+                       "safe mode never overwrites on a first sync, however new the source is")
+        XCTAssertEqual(outcome(of: "older.txt", in: entries), .conflict)
     }
 
     func testOneWayReplicaDeletesAndOverwritesTheTarget() {
@@ -29,7 +29,7 @@ final class SyncPreviewTests: XCTestCase {
             local: [file("newer.txt", modified: 2_000), file("older.txt", modified: 500)],
             remote: [file("target-only.txt"), file("newer.txt", modified: 1_000),
                      file("older.txt", modified: 1_000)],
-            oneWaySource: .local, replica: true)
+            oneWaySource: .local, winner: .local)
 
         XCTAssertEqual(outcome(of: "target-only.txt", in: entries), .deleted(.target))
         XCTAssertEqual(outcome(of: "newer.txt", in: entries), .overwritten(.target))
@@ -41,32 +41,36 @@ final class SyncPreviewTests: XCTestCase {
         let entries = SyncPreview.classify(
             local: [file("local-only.txt"), file("stale.txt", modified: 500)],
             remote: [file("remote-only.txt"), file("stale.txt", modified: 2_000)],
-            oneWaySource: .target, replica: false)
+            oneWaySource: .target, winner: nil)
 
         XCTAssertEqual(outcome(of: "local-only.txt", in: entries), .kept(.local))
         XCTAssertEqual(outcome(of: "remote-only.txt", in: entries), .created(.local))
-        XCTAssertEqual(outcome(of: "stale.txt", in: entries), .overwritten(.local))
+        XCTAssertEqual(outcome(of: "stale.txt", in: entries), .conflict)
 
         let replica = SyncPreview.classify(
             local: [file("local-only.txt")], remote: [],
-            oneWaySource: .target, replica: true)
+            oneWaySource: .target, winner: .target)
         XCTAssertEqual(outcome(of: "local-only.txt", in: replica), .deleted(.local))
     }
 
-    func testTwoWayPropagatesBothWaysAndFlagsTiesAsConflicts() {
-        let entries = SyncPreview.classify(
-            local: [file("local-only.txt"), file("local-newer.txt", modified: 2_000),
-                    file("remote-newer.txt", modified: 1_000), file("tied.txt", size: 10, modified: 1_000)],
-            remote: [file("remote-only.txt"), file("local-newer.txt", modified: 1_000),
-                     file("remote-newer.txt", modified: 2_000), file("tied.txt", size: 20, modified: 1_000)],
-            oneWaySource: nil, replica: false)
+    /// Checked against Mutagen 0.18.1: with no shared history, modification
+    /// times never pick a winner.
+    func testTwoWayFollowsTheModeInsteadOfModificationTimes() {
+        for (winner, expected) in [(nil, PreviewOutcome.conflict), (.local, .overwritten(.target)),
+                                   (.target, .overwritten(.local))] as [(PreviewSide?, PreviewOutcome)] {
+            let entries = SyncPreview.classify(
+                local: [file("local-only.txt"), file("local-newer.txt", modified: 2_000),
+                        file("remote-newer.txt", modified: 1_000), file("tied.txt", size: 10)],
+                remote: [file("remote-only.txt"), file("local-newer.txt", modified: 1_000),
+                         file("remote-newer.txt", modified: 2_000), file("tied.txt", size: 20)],
+                oneWaySource: nil, winner: winner)
 
-        XCTAssertEqual(outcome(of: "local-only.txt", in: entries), .created(.target))
-        XCTAssertEqual(outcome(of: "remote-only.txt", in: entries), .created(.local))
-        XCTAssertEqual(outcome(of: "local-newer.txt", in: entries), .overwritten(.target))
-        XCTAssertEqual(outcome(of: "remote-newer.txt", in: entries), .overwritten(.local))
-        XCTAssertEqual(outcome(of: "tied.txt", in: entries), .conflict,
-                       "same timestamp but different content has no clear winner")
+            XCTAssertEqual(outcome(of: "local-only.txt", in: entries), .created(.target))
+            XCTAssertEqual(outcome(of: "remote-only.txt", in: entries), .created(.local))
+            for path in ["local-newer.txt", "remote-newer.txt", "tied.txt"] {
+                XCTAssertEqual(outcome(of: path, in: entries), expected, path)
+            }
+        }
     }
 
     // MARK: - Ignore patterns

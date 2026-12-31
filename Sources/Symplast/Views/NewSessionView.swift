@@ -43,11 +43,12 @@ struct NewSessionView: View {
                                     if let chosen = FolderPicker.choose(initialPath: store.draft.localPath) {
                                         store.draft.localPath = chosen
                                         if store.draft.name.isEmpty {
-                                            store.draft.name = URL(fileURLWithPath: chosen).lastPathComponent + "-sync"
+                                            store.draft.name = NewSessionDraft.suggestedName(forFolder: chosen)
                                         }
                                     }
                                 }
                                 .controlSize(.small)
+                                .accessibilityLabel("Choose local folder")
                             }
                         }
                     }
@@ -70,18 +71,22 @@ struct NewSessionView: View {
                         inlineField("Sync mode", sectionTitle: true) {
                             HStack(spacing: 8) {
                                 Picker("Sync mode", selection: $store.draft.modeChoice) {
-                                    ForEach(NewSessionDraft.ModeChoice.allCases) { Text($0.title).tag($0) }
+                                    ForEach(NewSessionDraft.ModeChoice.allCases) {
+                                        Text($0.title(targetIsLocal: targetIsLocal)).tag($0)
+                                    }
                                 }
                                 .labelsHidden()
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 if store.draft.modeChoice.isOneWay {
                                     Toggle("Safe", isOn: $store.draft.oneWaySafe)
                                         .fixedSize()
+                                        .accessibilityLabel("Safe one-way sync")
                                         .help("Checked: target-only files are left untouched. Unchecked: the target becomes an exact replica and target-only files are overwritten or deleted.")
                                 }
                             }
                         }
-                        Text(store.draft.modeChoice.detail(oneWaySafe: store.draft.oneWaySafe))
+                        Text(store.draft.modeChoice.detail(oneWaySafe: store.draft.oneWaySafe,
+                                                          targetIsLocal: targetIsLocal))
                             .font(.system(size: 10))
                             .foregroundStyle(isReplicaChoice ? PanelColors.warning : Color.secondary.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
@@ -166,6 +171,7 @@ struct NewSessionView: View {
                             .accessibilityLabel("Remote folder path")
                         Button("Browse…") { store.beginRemoteBrowse() }
                             .controlSize(.small)
+                            .accessibilityLabel("Browse remote folders")
                             .disabled(!canBrowseRemote)
                             .help(canBrowseRemote
                                   ? "Browse the folders on the server over SSH"
@@ -177,21 +183,26 @@ struct NewSessionView: View {
                     .foregroundStyle(Color.secondary.opacity(0.85))
             }
         case .local:
-            HStack(spacing: 6) {
-                TextField("/path/to/other/folder", text: $store.draft.localTargetPath)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Target folder path")
-                Button("Choose…") {
-                    if let chosen = FolderPicker.choose(initialPath: store.draft.localTargetPath) {
-                        store.draft.localTargetPath = chosen
+            inlineField("Folder") {
+                HStack(spacing: 8) {
+                    TextField("/path/to/other/folder", text: $store.draft.localTargetPath)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Target folder path")
+                    Button("Choose…") {
+                        if let chosen = FolderPicker.choose(initialPath: store.draft.localTargetPath) {
+                            store.draft.localTargetPath = chosen
+                        }
                     }
+                    .controlSize(.small)
+                    .accessibilityLabel("Choose target folder")
                 }
-                .controlSize(.small)
             }
         case .custom:
-            TextField("user@host:/path or ssh://user@host:22/path", text: $store.draft.customTarget)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Custom target URL")
+            inlineField("URL") {
+                TextField("user@host:22:/path or docker://container/path", text: $store.draft.customTarget)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Custom target URL")
+            }
         }
     }
 
@@ -212,7 +223,7 @@ struct NewSessionView: View {
             Button("Preview…") { store.beginSyncPreview() }
                 .disabled(isCreating || !store.draft.canPreview)
                 .help("Compare both folders and see what the first sync would change")
-            Spacer()
+            Spacer(minLength: 0)
             Button("Cancel") { store.cancelForm() }
                 .keyboardShortcut(.cancelAction)
                 .disabled(isCreating)
@@ -225,6 +236,8 @@ struct NewSessionView: View {
         .padding(.horizontal, 12)
         .frame(height: Layout.footerHeight)
     }
+
+    private var targetIsLocal: Bool { store.draft.targetKind == .local }
 
     private var isReplicaChoice: Bool {
         store.draft.modeChoice.isOneWay && !store.draft.oneWaySafe
